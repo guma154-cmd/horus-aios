@@ -1,0 +1,189 @@
+'use strict';
+
+const CAMERA_STATES = {
+  ONLINE: 'online',
+  OFFLINE: 'offline',
+  IN_RECOVERY: 'em_recuperacao',
+  MAINTENANCE: 'manutencao',
+  CRITICAL_FAILURE: 'falha_critica'
+};
+
+function createDefaultStatus(nowIso) {
+  return {
+    state: CAMERA_STATES.ONLINE,
+    failureStreak: 0,
+    autoRebootAttempts: 0,
+    cooldownUntil: null,
+    lastFailureAt: null,
+    lastRecoveryAttemptAt: null,
+    updatedAt: nowIso
+  };
+}
+
+function evaluateWatchdog({
+  camera,
+  icmpSample,
+  now,
+  recoveryClient,
+  notifier,
+  store
+}) {
+  const nowIso = now.toISOString();
+  const watchdog = camera.watchdog || {};
+  const supportsCgi = Boolean(camera.capabilities && camera.capabilities.supports_cgi);
+  const mode = watchdog.mode || 'alert_only';
+  const confirmFailures = watchdog.confirmFailures ?? 2;
+  const cooldownMs = watchdog.cooldownMs ?? 300000;
+  const maxAutoReboots = watchdog.maxAutoReboots ?? 2;
+
+  const current = store.getStatus(camera.id) || createDefaultStatus(nowIso);
+  const next = { ...current, updatedAt: nowIso };
+
+  if (camera.maintenanceMode) {
+    next.state = CAMERA_STATES.MAINTENANCE;
+    next.failureStreak = 0;
+    store.saveStatus(camera.id, next);
+    return { incident: null, action: null, status: next, sample: icmpSample };
+  }
+
+  if (!watchdog.enabled) {
+    store.saveStatus(camera.id, next);
+    return { incident: null, action: null, status: next, sample: icmpSample };
+  }
+
+  if (icmpSample.ok) {
+    const wasOffline = current.state === CAMERA_STATES.OFFLINE || current.state === CAMERA_STATES.IN_RECOVERY;
+    next.state = CAMERA_STATES.ONLINE;
+    next.failureStreak = 0;
+    if (wasOffline) {
+      const normalized = {
+        id: `incident-normalized-${camera.id}-${now.getTime()}`,
+        cameraId: camera.id,
+        type: 'service_normalized',
+        severity: 'info',
+        source: 'icmp',
+        observedAt: nowIso
+      };
+      store.saveIncident(normalized);
+      const note = buildTelegramMessage(camera, normalized, null);
+      notifier.send(note);
+      store.saveNotification(note);
+      store.saveStatus(camera.id, next);
+      return { incident: normalized, action: null, status: next, sample: icmpSample };
+    }
+
+    store.saveStatus(camera.id, next);
+    return { incident: null, action: null, status: next, sample: icmpSample };
+  }
+
+  next.failureStreak = current.failureStreak + 1;
+  next.lastFailureAt = nowIso;
+
+  if (next.failureStreak < confirmFailures) {
+    next.state = CAMERA_STATES.OFFLINE;
+    store.saveStatus(camera.id, next);
+    return { incident: null, action: null, status: next, sample: icmpSample };
+  }
+
+  next.state = CAMERA_STATES.OFFLINE;
+
+  const incident = {
+    id: `incident-${camera.id}-${now.getTime()}`,
+    cameraId: camera.id,
+    type: 'camera_offline_confirmed',
+    severity: 'high',
+    source: 'icmp',
+    observedAt: nowIso,
+    symptoms: ['icmp_failure'],
+    failureStreak: next.failureStreak
+  };
+
+  store.saveIncident(incident);
+
+  let action = null;
+  const cooldownActive = next.cooldownUntil && new Date(next.cooldownUntil) > now;
+  const attemptsExceeded = next.autoRebootAttempts >= maxAutoReboots;
+  const canAutoRecover =
+    mode === 'auto_recovery' && supportsCgi && !cooldownActive && !attemptsExceeded;
+
+  if (canAutoRecover) {
+    const recovery = recoveryClient.reboot(camera);
+    next.lastRecoveryAttemptAt = nowIso;
+    next.autoRebootAttempts += 1;
+    next.cooldownUntil = new Date(now.getTime() + cooldownMs).toISOString();
+    next.state = recovery.success ? CAMERA_STATES.IN_RECOVERY : CAMERA_STATES.CRITICAL_FAILURE;
+
+    action = {
+      id: `action-${camera.id}-${now.getTime()}`,
+      cameraId: camera.id,
+      type: 'auto_reboot_via_cgi',
+      status: recovery.success ? 'executed' : 'failed',
+      reason: recovery.success ? 'offline_confirmed' : 'recovery_command_failed',
+      attemptedAt: nowIso,
+      attemptNumber: next.autoRebootAttempts
+    };
+  } else {
+    const reason = detectBlockedReason({
+      mode,
+      supportsCgi,
+      cooldownActive,
+      attemptsExceeded
+    });
+    action = {
+      id: `action-${camera.id}-${now.getTime()}`,
+      cameraId: camera.id,
+      type: 'auto_reboot_via_cgi',
+      status: 'blocked',
+      reason,
+      attemptedAt: nowIso,
+      attemptNumber: next.autoRebootAttempts
+    };
+  }
+
+  store.saveWatchdogAction(action);
+  const note = buildTelegramMessage(camera, incident, action);
+  notifier.send(note);
+  store.saveNotification(note);
+  store.saveStatus(camera.id, next);
+
+  return { incident, action, status: next, sample: icmpSample };
+}
+
+function detectBlockedReason({ mode, supportsCgi, cooldownActive, attemptsExceeded }) {
+  if (mode !== 'auto_recovery') return 'watchdog_mode_alert_only';
+  if (!supportsCgi) return 'cgi_not_supported';
+  if (cooldownActive) return 'camera_in_cooldown';
+  if (attemptsExceeded) return 'max_auto_reboots_reached';
+  return 'unknown_block_reason';
+}
+
+function buildTelegramMessage(camera, incident, action) {
+  const title = incident.type === 'service_normalized'
+    ? 'SERVICO RESTABELECIDO'
+    : 'ALERTA DE INDISPONIBILIDADE';
+
+  const lines = [
+    title,
+    `Camera: ${camera.name} (${camera.ip})`,
+    `Horario: ${incident.observedAt}`,
+    `Severidade: ${incident.severity}`
+  ];
+
+  if (action) {
+    lines.push(`Acao watchdog: ${action.status}`);
+    lines.push(`Motivo: ${action.reason}`);
+    lines.push(`Tentativa: ${action.attemptNumber}`);
+  }
+
+  return {
+    cameraId: camera.id,
+    title,
+    text: lines.join('\n'),
+    createdAt: incident.observedAt
+  };
+}
+
+module.exports = {
+  CAMERA_STATES,
+  evaluateWatchdog
+};

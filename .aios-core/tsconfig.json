@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": [
+    "cli/**/*.js",
+    "core/**/*.js",
+    "development/**/*.js",
+    "infrastructure/**/*.js",
+    "quality/**/*.js",
+    "scripts/**/*.js",
+    "index.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "development/templates/**",
+    "product/templates/**",
+    "scripts/diagnostics/health-dashboard/**",
+    "core/index.esm.js",
+    "index.esm.js"
+  ]
+}

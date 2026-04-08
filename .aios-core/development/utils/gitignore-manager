@@ -1,0 +1,2 @@
+module.exports = require('../../infrastructure/scripts/documentation-integrity/gitignore-generator.js');
+

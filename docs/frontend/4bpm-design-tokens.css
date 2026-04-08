@@ -1,0 +1,68 @@
+:root {
+  /* Typography */
+  --font-ui: "Manrope", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", monospace;
+
+  /* Base dark surfaces */
+  --bg-900: #070b12;
+  --bg-850: #0b111a;
+  --bg-800: #111926;
+  --bg-700: #192436;
+  --border-500: #2a3548;
+
+  /* Text */
+  --text-100: #eaf2ff;
+  --text-300: #a8b6cc;
+  --text-500: #70819b;
+
+  /* Accents */
+  --accent-electric: #2e8bff;
+  --accent-cyan: #12d6ff;
+  --accent-teal: #00c2a8;
+
+  /* Semantic status */
+  --status-operational: #20d47f;
+  --status-degraded: #f4c145;
+  --status-unstable: #ff8a2a;
+  --status-critical: #ff4d5a;
+  --status-action: #2e8bff;
+
+  /* Effects */
+  --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.34);
+  --shadow-focus: 0 0 0 2px rgba(46, 139, 255, 0.35);
+  --glow-critical: 0 0 0 1px rgba(255, 77, 90, 0.45), 0 0 20px rgba(255, 77, 90, 0.25);
+
+  /* Radius and spacing */
+  --radius-card: 14px;
+  --radius-sm: 10px;
+  --space-1: 8px;
+  --space-2: 12px;
+  --space-3: 16px;
+  --space-4: 24px;
+
+  /* Motion */
+  --motion-fast: 150ms;
+  --motion-mid: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Example semantic utility mapping */
+.status-operational {
+  color: var(--status-operational);
+}
+
+.status-degraded {
+  color: var(--status-degraded);
+}
+
+.status-unstable {
+  color: var(--status-unstable);
+}
+
+.status-critical {
+  color: var(--status-critical);
+}
+
+.status-action {
+  color: var(--status-action);
+}

@@ -1,0 +1,27 @@
+services:
+  4bpm-ops-center:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: 4bpm-ops-center
+    restart: unless-stopped
+    ports:
+      - "4174:4174"
+    environment:
+      DASHBOARD_PORT: "4174"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-}"
+      OPS_API_TOKEN: "${OPS_API_TOKEN:-}"
+      AUDIT_MAX_EVENTS: "${AUDIT_MAX_EVENTS:-5000}"
+      RUNTIME_MAX_TELEMETRY_SAMPLES: "${RUNTIME_MAX_TELEMETRY_SAMPLES:-5000}"
+      RUNTIME_MAX_INCIDENTS: "${RUNTIME_MAX_INCIDENTS:-2000}"
+      RUNTIME_MAX_WATCHDOG_ACTIONS: "${RUNTIME_MAX_WATCHDOG_ACTIONS:-2000}"
+      RUNTIME_MAX_NOTIFICATIONS: "${RUNTIME_MAX_NOTIFICATIONS:-2000}"
+    volumes:
+      - ./.aios:/app/.aios
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4174/api/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 4
+      start_period: 20s

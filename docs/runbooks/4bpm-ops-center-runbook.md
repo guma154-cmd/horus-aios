@@ -1,0 +1,134 @@
+# 4BPM Ops Center - Runbook Operacional
+
+## 1. Objetivo
+Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com foco em recuperacao automatica, telemetria e resposta rapida a incidentes.
+
+## 2. Pre-requisitos
+- Docker e Docker Compose instalados
+- Porta `4174` liberada
+- Variaveis opcionais para Telegram:
+  - `TELEGRAM_BOT_TOKEN`
+  - `TELEGRAM_CHAT_ID`
+- Variavel opcional para proteger operacoes criticas de escrita:
+  - `OPS_API_TOKEN`
+
+## 3. Subida do servico
+1. Build + start:
+   ```bash
+   docker compose up -d --build
+   ```
+2. Verificar health:
+   ```bash
+   curl http://localhost:4174/api/health
+   ```
+3. Abrir painel:
+   - `http://localhost:4174`
+4. Opcional (bootstrap local sem Docker):
+   ```bash
+   npm run ops:bootstrap
+   ```
+
+## 4. Verificacao rapida de operacao
+1. Runtime e inventario:
+   ```bash
+   curl http://localhost:4174/api/health
+   curl http://localhost:4174/api/dashboard
+   curl http://localhost:4174/api/observability
+   ```
+2. Teste de alerta Telegram:
+   ```bash
+   curl -X POST http://localhost:4174/api/alerts/telegram/test -H "Content-Type: application/json" -H "x-ops-token: $OPS_API_TOKEN" -d "{}"
+   ```
+3. Teste de conectividade de camera:
+   ```bash
+   curl -X POST http://localhost:4174/api/cameras/test-connectivity -H "Content-Type: application/json" -d '{"ip":"192.168.1.10","name":"Cam Teste","rtspPort":554,"onvifPorts":[80,8899],"capabilities":{"supports_rtsp_main":true,"supports_onvif":true}}'
+   ```
+
+## 5. Operacao diaria (NOC)
+- Prioridade 1: cameras `critical` (offline)
+- Prioridade 2: cameras `unstable`
+- Prioridade 3: cameras `degraded`
+- Confirmar em cada incidente:
+  - ultimo evento
+  - ultima acao watchdog
+  - ultimo reboot
+  - estado dos protocolos (RTSP/ONVIF/SNMP)
+
+## 6. Resposta a incidente
+1. Validar status no card da camera e no bloco de incidentes.
+2. Executar `Acao manual` se watchdog automatico nao recuperar.
+3. Se falha recorrente:
+   - ativar manutencao da camera
+   - remover da operacao ativa (se necessario)
+   - abrir ticket com evidencia: horario, IP, eventos, acao executada
+
+## 7. Cadastro seguro de camera
+- Sempre executar teste de conectividade no modal antes de salvar
+- Campos obrigatorios no cadastro: `IP`, `Login`, `Senha`
+- O backend bloqueia salvamento quando `validate_before_save=true` e conectividade obrigatoria falha
+- Usar perfil de modelo Intelbras quando aplicavel para herdar portas/capacidades
+
+## 8. Comandos de manutencao
+- Logs do container:
+  ```bash
+  docker compose logs -f 4bpm-ops-center
+  ```
+- Reiniciar servico:
+  ```bash
+  docker compose restart 4bpm-ops-center
+  ```
+- Parar servico:
+  ```bash
+  docker compose down
+  ```
+
+## 9. Persistencia e dados
+- Registro de cameras persistido em `.aios/camera-registry.json`
+- Volume Docker mapeado: `./.aios:/app/.aios`
+- Trilha de auditoria disponivel em `GET /api/audit/events`
+- Auditoria persistida em `.aios/audit-events.json`
+- Estado runtime persistido em `.aios/runtime-state.json`
+- Parametro `limit` disponivel em `GET /api/audit/events?limit=200`
+- Retencao controlada por `AUDIT_MAX_EVENTS` (padrao: 5000)
+- Retencao runtime controlada por:
+  - `RUNTIME_MAX_TELEMETRY_SAMPLES`
+  - `RUNTIME_MAX_INCIDENTS`
+  - `RUNTIME_MAX_WATCHDOG_ACTIONS`
+  - `RUNTIME_MAX_NOTIFICATIONS`
+
+## 10. Seguranca operacional
+- Quando `OPS_API_TOKEN` estiver definido, as rotas de escrita exigem header `x-ops-token` (ou `Authorization: Bearer`):
+  - `POST /api/cameras`
+  - `POST /api/cameras/:id/manual-reboot`
+  - `POST /api/cameras/:id/maintenance`
+  - `DELETE /api/cameras/:id`
+  - `POST /api/alerts/telegram/test`
+  - `GET /api/ops/backup`
+  - `POST /api/ops/restore`
+
+## 10.1 Backup e restore operacional
+- Exportar backup:
+  ```bash
+  curl -H "x-ops-token: $OPS_API_TOKEN" http://localhost:4174/api/ops/backup
+  ```
+- Restaurar backup:
+  ```bash
+  curl -X POST http://localhost:4174/api/ops/restore -H "Content-Type: application/json" -H "x-ops-token: $OPS_API_TOKEN" -d @backup.json
+  ```
+
+## 11. Checklist de pos-deploy
+- `api/health` = `status: ok`
+- painel carrega cards e KPIs
+- teste Telegram retorna `success: true`
+- criar/editar/remover camera funcionando
+- reboot manual funcionando
+- timeline/eventos/historico watchdog atualizando
+- `api/observability` retorna runtime/protocolos/watchdog
+- `api/audit/events` retorna trilha recente persistida
+
+## 12. Checklist automatizado
+Executar:
+```bash
+npm run ops:doctor
+```
+O doctor valida endpoints essenciais, teste Telegram, backup/restore operacional, e arquivos de persistencia, incluindo `runtime-state.json`.

@@ -1,0 +1,30 @@
+{
+  "name": "horus-aios-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local AIOS workspace bootstrap",
+  "scripts": {
+    "aios": "node bin/aios.js",
+    "dashboard:preview": "node bin/dashboard-preview.js",
+    "ops:bootstrap": "node bin/ops-bootstrap.js",
+    "ops:doctor": "node bin/ops-doctor.js",
+    "watchdog:phase1": "node bin/watchdog-phase1.js",
+    "test:watchdog": "node tests/watchdog-phase1.test.js",
+    "test:ops-security": "node tests/ops-security-api.test.js",
+    "test:audit-store": "node tests/audit-log-repository.test.js",
+    "test:observability": "node tests/observability-api.test.js",
+    "test:ops-doctor": "node tests/ops-doctor.test.js",
+    "test:runtime-state-store": "node tests/runtime-state-repository.test.js",
+    "test:ops-backup-restore": "node tests/ops-backup-restore-api.test.js",
+    "test:ops-persistence": "node tests/ops-persistence-restart.test.js",
+    "sync:ide": "node .aios-core/infrastructure/scripts/ide-sync/index.js sync",
+    "sync:ide:check": "node .aios-core/infrastructure/scripts/ide-sync/index.js validate --strict",
+    "sync:skills:codex": "set \"AIOS_CODEX_LOCAL_SKILLS_DIR=.codex-local/skills\" && node .aios-core/infrastructure/scripts/codex-skills-sync/index.js",
+    "sync:skills:codex:global": "set \"AIOS_CODEX_LOCAL_SKILLS_DIR=.codex-local/skills\" && node .aios-core/infrastructure/scripts/codex-skills-sync/index.js --global",
+    "validate:structure": "set \"AIOS_CODEX_LOCAL_SKILLS_DIR=.codex-local/skills\" && node .aios-core/infrastructure/scripts/validate-paths.js",
+    "validate:agents": "node .aios-core/infrastructure/scripts/validate-agents.js",
+    "lint": "npm --prefix .aios-core run lint",
+    "typecheck": "npm --prefix .aios-core run typecheck",
+    "test": "npm --prefix .aios-core run test"
+  }
+}

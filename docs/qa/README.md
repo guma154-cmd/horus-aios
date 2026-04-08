@@ -1,0 +1,74 @@
+# Estratégia de QA 4BPM
+
+## 1. Objetivo de QA
+Validar os caminhos operacionais que mais importam:
+- onboarding de câmera
+- verificações de conectividade
+- recuperação manual
+- segurança e auditoria
+- persistência e restore
+- doctor de runtime e prontidão de release
+
+## 2. Gates Obrigatórios
+Antes de uma story ser considerada pronta:
+- `npm run validate:structure`
+- `npm run validate:agents`
+- `npm run lint`
+- `npm run typecheck`
+- `npm test`
+
+Para mudanças operacionais, validar também:
+- `npm run ops:doctor`
+- o smoke ou fluxo de API específico tocado pela story
+
+## 3. Camadas de Teste
+### Unitário
+Usar para repositórios, helpers e lógica de decisão.
+
+### Integração
+Usar para handlers HTTP, fluxos de runtime, persistência e verificações de segurança.
+
+### Smoke
+Usar para dashboard, health, observability, backup/restore e comportamento de bootstrap.
+
+### Manual
+Usar somente quando a story depender de uma câmera real, um dispositivo de laboratório ou um canal de mensagem que não possa ser simulado por completo.
+
+## 4. Matriz de Risco
+### Alto Risco
+- persistência de runtime-state
+- backup e restore
+- auth nas rotas de escrita
+- validação do doctor
+
+### Médio Risco
+- recuperação do watchdog
+- onboarding de câmera
+- snapshots de observability
+
+### Baixo Risco
+- polimento visual
+- refinamentos de layout
+- ajustes de texto não críticos
+
+## 5. Cobertura Atual
+Os testes existentes já cobrem:
+- fase 1 do watchdog
+- API de segurança
+- API de observability
+- repositório de audit log
+- repositório de runtime state
+- API de backup e restore
+- ops doctor
+- restart com persistência
+
+## 6. Checklist de Release
+- critérios de aceite da story completos
+- file list e checklist atualizados
+- testes relevantes passando
+- smoke operacional passando quando aplicável
+- `ops:doctor` passando para mudanças que impactam release
+- runbook atualizado quando o comportamento operacional muda
+
+## 7. Posicionamento de QA
+Este projeto não precisa ampliar E2E pesado antes de estabilizar a superfície operacional atual. A prioridade certa é proteger os fluxos críticos já implementados.
