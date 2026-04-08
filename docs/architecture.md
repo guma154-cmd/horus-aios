@@ -13,6 +13,10 @@ O 4BPM é um monólito modular com boundaries local-first. O servidor HTTP atua 
 - [Epic 5 - Persistência e Recuperação](architecture/epic-5-persistence-and-recovery.md)
 - [Epic 6 - Endurecimento do Onboarding de Câmera](architecture/epic-6-camera-onboarding-hardening.md)
 
+## Decisões Complementares
+- [ADR-001 - Monólito Modular Local-First](architecture/adr-001-local-first-monolith.md)
+- [Governança de Dados 4BPM](architecture/data-governance.md)
+
 ## Boundaries Principais
 - `packages/camera-dashboard/web/` para apresentação
 - `packages/camera-dashboard/server.js` para transporte

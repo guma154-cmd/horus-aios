@@ -1,0 +1,70 @@
+name: Release Governance
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-governance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: npm
+          cache-dependency-path: .aios-core/package-lock.json
+
+      - name: Install AIOS core dependencies
+        run: npm ci --prefix .aios-core
+
+      - name: Validate structure
+        run: npm run validate:structure
+
+      - name: Validate agents
+        run: npm run validate:agents
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Dashboard smoke
+        run: npm run test:dashboard-smoke
+
+      - name: Bootstrap ops workspace
+        run: npm run ops:bootstrap
+
+      - name: Ops persistence smoke
+        run: npm run test:ops-persistence
+
+      - name: Ops doctor smoke
+        run: npm run test:ops-doctor
+
+      - name: Release readiness summary
+        if: success()
+        run: |
+          Write-Host "Release governance checks passed."
+          Write-Host "Release candidate is ready for review."

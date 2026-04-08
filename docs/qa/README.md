@@ -21,6 +21,11 @@ Para mudanças operacionais, validar também:
 - `npm run ops:doctor`
 - o smoke ou fluxo de API específico tocado pela story
 
+## 2.1 Smoke do Dashboard
+- `npm run test:dashboard-smoke`
+- Validar homepage, health, dashboard snapshot e observability snapshot.
+- Tornar obrigatório quando houver mudança no preview do dashboard, nas rotas HTTP de leitura ou na experiência operacional da interface.
+
 ## 3. Camadas de Teste
 ### Unitário
 Usar para repositórios, helpers e lógica de decisão.
@@ -66,6 +71,7 @@ Os testes existentes já cobrem:
 - critérios de aceite da story completos
 - file list e checklist atualizados
 - testes relevantes passando
+- smoke do dashboard passando quando aplicável
 - smoke operacional passando quando aplicável
 - `ops:doctor` passando para mudanças que impactam release
 - runbook atualizado quando o comportamento operacional muda

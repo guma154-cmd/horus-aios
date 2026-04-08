@@ -38,3 +38,6 @@ jobs:
 
       - name: Test
         run: npm run test
+
+      - name: Dashboard smoke
+        run: npm run test:dashboard-smoke

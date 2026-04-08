@@ -245,3 +245,9 @@ Prepared but not mandatory in v1:
 4. Build incidents timeline and events table
 5. Add micro-interactions and chart styling
 6. Validate mobile readability and action flow
+
+## 11) Revisão UX
+
+- Antes de aprovar mudanças na interface, revisar [ux-review-checklist.md](ux-review-checklist.md).
+- Se a mudança afetar alertas, hierarquia visual, leitura rápida ou toque mobile, a checklist passa a ser obrigatória.
+- Se o operador não entender o estado da tela em poucos segundos, a tela ainda não está pronta.
