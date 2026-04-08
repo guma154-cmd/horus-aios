@@ -7,14 +7,24 @@ const ONVIF_ENDPOINTS = ['/onvif/device_service', '/onvif/DeviceService'];
 const ONVIF_DEVICE_ACTION = 'http://www.onvif.org/ver10/device/wsdl/GetDeviceInformation';
 const ONVIF_CAPABILITIES_ACTION = 'http://www.onvif.org/ver10/device/wsdl/GetCapabilities';
 const ONVIF_PROFILES_ACTION = 'http://www.onvif.org/ver10/media/wsdl/GetProfiles';
+const ONVIF_STREAM_URI_ACTION = 'http://www.onvif.org/ver10/media/wsdl/GetStreamUri';
 
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function decodeXmlEntities(value) {
+  return String(value)
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
 function buildSoapEnvelope(namespacePrefix, innerXml) {
   return `<?xml version="1.0" encoding="utf-8"?>
-<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:${namespacePrefix}="http://www.onvif.org/ver10/${namespacePrefix === 'trt' ? 'media' : 'device'}/wsdl">
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema" xmlns:${namespacePrefix}="http://www.onvif.org/ver10/${namespacePrefix === 'trt' ? 'media' : 'device'}/wsdl">
   <s:Body>
     ${innerXml}
   </s:Body>
@@ -34,6 +44,21 @@ function buildGetProfilesEnvelope() {
   return buildSoapEnvelope('trt', '<trt:GetProfiles />');
 }
 
+function buildGetStreamUriEnvelope(profileToken) {
+  return buildSoapEnvelope(
+    'trt',
+    `<trt:GetStreamUri>
+      <trt:StreamSetup>
+        <tt:Stream>RTP-Unicast</tt:Stream>
+        <tt:Transport>
+          <tt:Protocol>RTSP</tt:Protocol>
+        </tt:Transport>
+      </trt:StreamSetup>
+      <trt:ProfileToken>${profileToken}</trt:ProfileToken>
+    </trt:GetStreamUri>`
+  );
+}
+
 function extractSection(xml, localName) {
   if (!xml) return null;
   const pattern = new RegExp(
@@ -46,7 +71,7 @@ function extractSection(xml, localName) {
 
 function extractTagValue(xml, localName) {
   const section = extractSection(xml, localName);
-  return section ? section.trim() : null;
+  return section ? decodeXmlEntities(section.trim()) : null;
 }
 
 function extractBooleanTag(xml, localName) {
@@ -115,6 +140,10 @@ function extractProfilesSummary(xml) {
     tokens,
     names
   };
+}
+
+function extractStreamUriSummary(xml) {
+  return extractTagValue(xml, 'Uri');
 }
 
 function parseCurlSoapResponse(result) {
@@ -262,6 +291,41 @@ function inspectOnvifEndpoint({ url, login, password }) {
     };
   }
 
+  const streamUriResult = postOnvifSoap({
+    url: capabilities.mediaXAddr,
+    login,
+    password,
+    soapAction: ONVIF_STREAM_URI_ACTION,
+    soapEnvelope: buildGetStreamUriEnvelope(profiles.tokens[0])
+  });
+
+  if (!streamUriResult.ok || !/GetStreamUriResponse/i.test(streamUriResult.body)) {
+    return {
+      ok: false,
+      step: 'stream_uri',
+      error: streamUriResult.error || 'stream_uri_missing',
+      url,
+      deviceInformation,
+      capabilities,
+      profiles,
+      streamingUri: null
+    };
+  }
+
+  const streamingUri = extractStreamUriSummary(streamUriResult.body);
+  if (!streamingUri) {
+    return {
+      ok: false,
+      step: 'stream_uri_missing',
+      error: 'stream_uri_missing',
+      url,
+      deviceInformation,
+      capabilities,
+      profiles,
+      streamingUri: null
+    };
+  }
+
   return {
     ok: true,
     step: 'ok',
@@ -269,7 +333,8 @@ function inspectOnvifEndpoint({ url, login, password }) {
     url,
     deviceInformation,
     capabilities,
-    profiles
+    profiles,
+    streamingUri
   };
 }
 

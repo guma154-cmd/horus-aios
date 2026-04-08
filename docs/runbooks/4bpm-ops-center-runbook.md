@@ -35,6 +35,22 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
 - O probe registra `Media XAddr`, perfis e flags de seguranca expostas pela camera
 - Se o canal HTTPS/TLS estiver desativado, o probe continua valido via HTTP enquanto o endpoint ONVIF responder
 
+## 3.2 Diagnostico de Mídia RTSP
+1. Rodar a inspeção ONVIF + RTSP do projeto:
+   ```bash
+   CAMERA_IP=100.0.4.24 CAMERA_LOGIN=admin CAMERA_PASSWORD=tlm4tlm4 npm run diag:stream:probe
+   ```
+2. Validar a abertura do stream por alguns segundos:
+   ```bash
+   CAMERA_IP=100.0.4.24 CAMERA_LOGIN=admin CAMERA_PASSWORD=tlm4tlm4 npm run diag:stream:play
+   ```
+   - o smoke de `ffplay` usa `-an -autoexit -t 5` porque esta camera nao tem audio util para validacao operacional
+3. Rodar a sequência completa:
+   ```bash
+   CAMERA_IP=100.0.4.24 CAMERA_LOGIN=admin CAMERA_PASSWORD=tlm4tlm4 npm run diag:stream:both
+   ```
+4. Se quiser comparar com ferramenta externa, use o `onvif-cli` para confirmar a mesma `streamingUri` retornada pelo `GetStreamUri`.
+
 ## 4. Verificacao rapida de operacao
 1. Runtime e inventario:
    ```bash
@@ -54,6 +70,7 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    - use o teste de conectividade acima com `supports_onvif=true`
    - se a camera exigir senha, o backend deve validar o canal ONVIF com autenticao Digest no endpoint de device service
    - se ICMP e RTSP responderem, mas ONVIF nao, verificar URL do endpoint, portas configuradas, credenciais e o retorno de `GetCapabilities`/`GetProfiles`
+   - se o RTSP nao abrir, validar a `streamingUri` com `GetStreamUri` e depois usar `ffprobe`/`ffplay`
 
 ## 5. Operacao diaria (NOC)
 - Prioridade 1: cameras `critical` (offline)

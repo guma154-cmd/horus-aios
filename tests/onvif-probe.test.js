@@ -70,6 +70,21 @@ function startOnvifServer() {
       );
     }
 
+    function buildStreamUriResponse(host) {
+      return (
+        '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>' +
+        '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema" xmlns:trt="http://www.onvif.org/ver10/media/wsdl">' +
+        '<s:Header/><s:Body><trt:GetStreamUriResponse>' +
+        '<trt:MediaUri>' +
+        '<tt:Uri>rtsp://' + host + ':554/cam/realmonitor?channel=1&amp;subtype=0&amp;unicast=true&amp;proto=Onvif</tt:Uri>' +
+        '<tt:InvalidAfterConnect>false</tt:InvalidAfterConnect>' +
+        '<tt:InvalidAfterReboot>false</tt:InvalidAfterReboot>' +
+        '<tt:Timeout>PT60S</tt:Timeout>' +
+        '</trt:MediaUri>' +
+        '</trt:GetStreamUriResponse></s:Body></s:Envelope>'
+      );
+    }
+
     const server = http.createServer((req, res) => {
       let body = '';
       req.setEncoding('utf8');
@@ -120,6 +135,13 @@ function startOnvifServer() {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/soap+xml; charset=utf-8');
           res.end(buildProfilesResponse());
+          return;
+        }
+
+        if (body.includes('GetStreamUri')) {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/soap+xml; charset=utf-8');
+          res.end(buildStreamUriResponse(host));
           return;
         }
 
@@ -225,9 +247,11 @@ async function main() {
     assert.equal(inspection.capabilities.security.dot1xEnabled, false);
     assert.equal(inspection.profiles.count >= 1, true);
     assert.ok(inspection.profiles.tokens.includes('MediaProfile00000'));
+    assert.match(inspection.streamingUri, /rtsp:\/\/127\.0\.0\.1:.*subtype=0/);
     assert.ok(parsedRequests.some((request) => request.body.includes('GetDeviceInformation')));
     assert.ok(parsedRequests.some((request) => request.body.includes('GetCapabilities')));
     assert.ok(parsedRequests.some((request) => request.body.includes('GetProfiles')));
+    assert.ok(parsedRequests.some((request) => request.body.includes('GetStreamUri')));
     assert.ok(parsedRequests.some((request) => request.url === '/onvif/media_service'));
     assert.ok(parsedRequests.some((request) => request.authorization));
     assert.ok(parsedRequests.some((request) => !request.authorization));

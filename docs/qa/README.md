@@ -28,6 +28,15 @@ Quando a mudança tocar a camada ONVIF:
 - confirmar resposta autenticada com Digest quando a camera exigir credenciais
 - confirmar leitura de `Media XAddr` e perfis do `media_service`
 
+Quando a mudança tocar o caminho de mídia RTSP:
+- `npm run diag:stream:probe`
+- `npm run diag:stream:play`
+- `npm run diag:stream:both`
+- validar a URI RTSP autenticável obtida do `GetStreamUri`
+- validar saída do `ffprobe` com streams e formato
+- validar abertura de `ffplay` como smoke de video-only com `-an -autoexit -t 5`
+- tratar câmera sem audio como comportamento esperado quando o fluxo de mídia é apenas vídeo
+
 ## 2.1 Smoke do Dashboard
 - `npm run test:dashboard-smoke`
 - Validar homepage, health, dashboard snapshot e observability snapshot.
@@ -69,6 +78,8 @@ Os testes existentes já cobrem:
 - API de segurança
 - API de observability
 - probe ONVIF com autenticação Digest, capabilities e profiles
+- diagnóstico de mídia RTSP via `ffprobe` e `ffplay`
+- smoke de `ffplay` sem audio para camera video-only
 - repositório de audit log
 - repositório de runtime state
 - API de backup e restore
