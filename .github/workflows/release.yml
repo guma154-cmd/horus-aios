@@ -54,6 +54,9 @@ jobs:
       - name: Dashboard smoke
         run: npm run test:dashboard-smoke
 
+      - name: ONVIF probe
+        run: npm run test:onvif-probe
+
       - name: Bootstrap ops workspace
         run: npm run ops:bootstrap
 

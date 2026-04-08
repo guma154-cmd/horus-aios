@@ -41,3 +41,6 @@ jobs:
 
       - name: Dashboard smoke
         run: npm run test:dashboard-smoke
+
+      - name: ONVIF probe
+        run: npm run test:onvif-probe

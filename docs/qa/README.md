@@ -21,6 +21,11 @@ Para mudanças operacionais, validar também:
 - `npm run ops:doctor`
 - o smoke ou fluxo de API específico tocado pela story
 
+Quando a mudança tocar a camada ONVIF:
+- `npm run test:onvif-probe`
+- confirmar que o probe usa `POST` SOAP em `/onvif/device_service` ou `/onvif/DeviceService`
+- confirmar resposta autenticada com Digest quando a camera exigir credenciais
+
 ## 2.1 Smoke do Dashboard
 - `npm run test:dashboard-smoke`
 - Validar homepage, health, dashboard snapshot e observability snapshot.
@@ -61,6 +66,7 @@ Os testes existentes já cobrem:
 - fase 1 do watchdog
 - API de segurança
 - API de observability
+- probe ONVIF com autenticação Digest
 - repositório de audit log
 - repositório de runtime state
 - API de backup e restore
