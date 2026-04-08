@@ -6,7 +6,7 @@ Done
 ## Contexto
 Implementar adaptadores reais de protocolo no runtime do watchdog:
 - RTSP por verificação de conectividade real da porta de stream
-- ONVIF por verificação do endpoint `onvif/device_service`
+- ONVIF por verificação autenticada de `device_service`, `GetCapabilities` e `GetProfiles`
 - fallback controlado para manter continuidade operacional
 
 ## Acceptance Criteria

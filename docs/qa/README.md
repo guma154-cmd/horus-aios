@@ -24,7 +24,9 @@ Para mudanças operacionais, validar também:
 Quando a mudança tocar a camada ONVIF:
 - `npm run test:onvif-probe`
 - confirmar que o probe usa `POST` SOAP em `/onvif/device_service` ou `/onvif/DeviceService`
+- confirmar `GetDeviceInformation`, `GetCapabilities` e `GetProfiles`
 - confirmar resposta autenticada com Digest quando a camera exigir credenciais
+- confirmar leitura de `Media XAddr` e perfis do `media_service`
 
 ## 2.1 Smoke do Dashboard
 - `npm run test:dashboard-smoke`
@@ -66,7 +68,7 @@ Os testes existentes já cobrem:
 - fase 1 do watchdog
 - API de segurança
 - API de observability
-- probe ONVIF com autenticação Digest
+- probe ONVIF com autenticação Digest, capabilities e profiles
 - repositório de audit log
 - repositório de runtime state
 - API de backup e restore

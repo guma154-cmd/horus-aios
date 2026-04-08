@@ -30,8 +30,9 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
 
 ## 3.1 Diagnostico ONVIF
 - O probe ONVIF faz `POST` SOAP em `/onvif/device_service` e `/onvif/DeviceService`
-- A validacao real usa `GetDeviceInformation`
-- Cameras que exigem autenticacao devem responder com Digest e o probe passa a considerar o canal ONVIF ativo quando a resposta autenticada retorna `GetDeviceInformationResponse`
+- A validacao real usa `GetDeviceInformation`, `GetCapabilities` e `GetProfiles`
+- Cameras que exigem autenticacao devem responder com Digest e o probe passa a considerar o canal ONVIF ativo quando a sequencia autenticada retorna `GetDeviceInformationResponse`, `GetCapabilitiesResponse` e perfis do `media_service`
+- O probe registra `Media XAddr`, perfis e flags de seguranca expostas pela camera
 - Se o canal HTTPS/TLS estiver desativado, o probe continua valido via HTTP enquanto o endpoint ONVIF responder
 
 ## 4. Verificacao rapida de operacao
@@ -52,7 +53,7 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
 4. Validacao ONVIF em camera real:
    - use o teste de conectividade acima com `supports_onvif=true`
    - se a camera exigir senha, o backend deve validar o canal ONVIF com autenticao Digest no endpoint de device service
-   - se ICMP e RTSP responderem, mas ONVIF nao, verificar URL do endpoint, portas configuradas e credenciais
+   - se ICMP e RTSP responderem, mas ONVIF nao, verificar URL do endpoint, portas configuradas, credenciais e o retorno de `GetCapabilities`/`GetProfiles`
 
 ## 5. Operacao diaria (NOC)
 - Prioridade 1: cameras `critical` (offline)
