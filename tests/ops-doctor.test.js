@@ -37,7 +37,7 @@ function requestJson({ method, port, pathname, headers = {}, body = null }) {
   });
 }
 
-async function runDoctor(env) {
+async function runDoctor(env, options = {}) {
   const previousEnv = {};
   for (const [key, value] of Object.entries(env)) {
     previousEnv[key] = process.env[key];
@@ -58,7 +58,7 @@ async function runDoctor(env) {
   };
 
   try {
-    const failed = await opsDoctor.main();
+    const failed = await opsDoctor.main(options);
     return {
       status: failed > 0 ? 1 : 0,
       stdout: stdout.join('\n'),
@@ -135,6 +135,39 @@ async function main() {
     assert.match(healthy.stdout, /PASS \| runtime-state-file \|/);
     assert.match(healthy.stdout, /PASS \| ops-backup \|/);
     assert.match(healthy.stdout, /PASS \| ops-restore \|/);
+    assert.match(healthy.stdout, /SKIP \| stream-diagnostics \|/);
+
+    const streamEnabled = await runDoctor(
+      {
+        OPS_API_TOKEN: '',
+        TELEGRAM_BOT_TOKEN: '',
+        TELEGRAM_CHAT_ID: '',
+        DASHBOARD_PORT: '4194',
+        AIOS_DOCTOR_ROOT: tmpRoot,
+        AIOS_RUNTIME_STATE_PATH: runtimeStatePath,
+        CAMERA_IP: '100.0.4.24',
+        CAMERA_LOGIN: 'admin',
+        CAMERA_PASSWORD: 'tlm4tlm4',
+        STREAM_DIAG_MODE: 'both'
+      },
+      {
+        streamDiagnostics: (input) => ({
+          ok: true,
+          step: 'ok',
+          mode: input.mode,
+          error: null,
+          inspection: {
+            streamingUri: 'rtsp://100.0.4.24:554/cam/realmonitor?channel=1&subtype=0&unicast=true&proto=Onvif'
+          },
+          rtspUri: 'rtsp://admin:tlm4tlm4@100.0.4.24:554/cam/realmonitor?channel=1&subtype=0&unicast=true&proto=Onvif',
+          probe: { ok: true },
+          play: { ok: true }
+        })
+      }
+    );
+
+    assert.equal(streamEnabled.status, 0);
+    assert.match(streamEnabled.stdout, /PASS \| stream-diagnostics \| mode=both step=ok uri=rtsp:\/\/100\.0\.4\.24:554\/cam\/realmonitor\?channel=1&subtype=0&unicast=true&proto=Onvif/);
 
     const missingRuntimeState = await runDoctor({
       OPS_API_TOKEN: '',

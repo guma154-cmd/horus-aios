@@ -33,14 +33,18 @@ GPT-5 Codex
 
 ### Completion Notes
 - `ops:doctor` valida `.aios/runtime-state.json` com shape esperado, incluindo `incidents`, `watchdogActions`, `notifications`, `telemetrySamples` e `statusByCameraId`.
+- `ops:doctor` também valida RTSP/ONVIF quando `CAMERA_IP`, `CAMERA_LOGIN` e `CAMERA_PASSWORD` estão definidos, reaproveitando o mesmo diagnóstico de `ffprobe` e `ffplay` usado pelo utilitário de stream.
 - O teste automatizado cobre runtime state ausente e runtime state com shape invalido.
 - Runbook e handoff operacional citam a validacao adicional do doctor.
 
 ### File List
 - `bin/ops-doctor.js`
+- `bin/stream-diagnostics.js`
+- `packages/camera-watchdog/src/diagnostics/streamDiagnostics.js`
 - `tests/ops-doctor.test.js`
 - `docs/runbooks/4bpm-ops-center-runbook.md`
 - `docs/runbooks/4bpm-operations-handoff.md`
+- `docs/qa/README.md`
 - `docs/stories/4bpm-ops-doctor-runtime-state-v17.md`
 
 ### Change Log

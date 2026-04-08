@@ -3,6 +3,10 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  parsePorts,
+  runStreamDiagnostics
+} = require('../packages/camera-watchdog/src/diagnostics/streamDiagnostics');
 
 function loadDotEnv(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -64,7 +68,7 @@ function validateJsonFile(filePath, requiredShape = null) {
   }
 }
 
-async function main() {
+async function main(options = {}) {
   const root = path.resolve(process.env.AIOS_DOCTOR_ROOT || path.resolve(__dirname, '..'));
   loadDotEnv(path.join(root, '.env'));
 
@@ -127,6 +131,37 @@ async function main() {
       runtimeState.ok ? runtimeStatePath : `${runtimeStatePath} (${runtimeState.reason})`
     )
   );
+
+  const streamCameraIp = process.env.CAMERA_IP;
+  const streamCameraLogin = process.env.CAMERA_LOGIN;
+  const streamCameraPassword = process.env.CAMERA_PASSWORD;
+  if (streamCameraIp && streamCameraLogin && streamCameraPassword) {
+    try {
+      const streamDiagnosticsRunner = options.streamDiagnostics || runStreamDiagnostics;
+      const streamDiagnostics = await Promise.resolve(
+        streamDiagnosticsRunner({
+          mode: process.env.STREAM_DIAG_MODE || 'both',
+          cameraIp: streamCameraIp,
+          cameraLogin: streamCameraLogin,
+          cameraPassword: streamCameraPassword,
+          onvifPorts: parsePorts(process.env.CAMERA_ONVIF_PORTS)
+        })
+      );
+      checks.push(
+        resultLine(
+          Boolean(streamDiagnostics.ok),
+          'stream-diagnostics',
+          streamDiagnostics.ok
+            ? `mode=${streamDiagnostics.mode} step=${streamDiagnostics.step} uri=${streamDiagnostics.inspection?.streamingUri || 'n/a'}`
+            : `mode=${streamDiagnostics.mode} step=${streamDiagnostics.step} error=${streamDiagnostics.error || 'stream_diagnostics_failed'}`
+        )
+      );
+    } catch (error) {
+      checks.push(resultLine(false, 'stream-diagnostics', error.message));
+    }
+  } else {
+    checks.push('SKIP | stream-diagnostics | set CAMERA_IP, CAMERA_LOGIN and CAMERA_PASSWORD to enable');
+  }
 
   console.log('4BPM OPS DOCTOR');
   checks.forEach((line) => console.log(line));

@@ -20,6 +20,7 @@ Antes de uma story ser considerada pronta:
 Para mudanças operacionais, validar também:
 - `npm run ops:doctor`
 - o smoke ou fluxo de API específico tocado pela story
+- quando `CAMERA_IP`, `CAMERA_LOGIN` e `CAMERA_PASSWORD` estiverem definidos, o `ops:doctor` também executa o diagnóstico RTSP/ONVIF da camera
 
 Quando a mudança tocar a camada ONVIF:
 - `npm run test:onvif-probe`
@@ -36,6 +37,7 @@ Quando a mudança tocar o caminho de mídia RTSP:
 - validar saída do `ffprobe` com streams e formato
 - validar abertura de `ffplay` como smoke de video-only com `-an -autoexit -t 5`
 - tratar câmera sem audio como comportamento esperado quando o fluxo de mídia é apenas vídeo
+- quando a camera real estiver configurada no ambiente, validar também o passo opcional de stream do `ops:doctor`
 
 ## 2.1 Smoke do Dashboard
 - `npm run test:dashboard-smoke`
@@ -80,6 +82,7 @@ Os testes existentes já cobrem:
 - probe ONVIF com autenticação Digest, capabilities e profiles
 - diagnóstico de mídia RTSP via `ffprobe` e `ffplay`
 - smoke de `ffplay` sem audio para camera video-only
+- diagnóstico de mídia RTSP integrado ao `ops:doctor`
 - repositório de audit log
 - repositório de runtime state
 - API de backup e restore

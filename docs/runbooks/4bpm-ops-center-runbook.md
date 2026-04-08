@@ -160,3 +160,4 @@ Executar:
 npm run ops:doctor
 ```
 O doctor valida endpoints essenciais, teste Telegram, backup/restore operacional, e arquivos de persistencia, incluindo `runtime-state.json`.
+Se `CAMERA_IP`, `CAMERA_LOGIN` e `CAMERA_PASSWORD` estiverem definidos, o mesmo comando também valida ONVIF + RTSP com `ffprobe` e `ffplay` em modo video-only.
