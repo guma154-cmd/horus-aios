@@ -67,8 +67,8 @@ function requireOpsAuth(req, res) {
   return false;
 }
 
-function startServer({ port = 4174, rootDir }) {
-  const runtime = new DashboardRuntime();
+function startServer({ port = 4174, rootDir, runtimeOptions = {} }) {
+  const runtime = new DashboardRuntime(runtimeOptions);
   const server = http.createServer((req, res) => {
     const parsedUrl = new URL(req.url || '/', 'http://localhost');
     const pathname = parsedUrl.pathname;

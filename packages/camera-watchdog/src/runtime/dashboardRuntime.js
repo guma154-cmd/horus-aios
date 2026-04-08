@@ -10,6 +10,11 @@ const { CameraRegistry } = require('../registry/cameraRegistry');
 const { listCameraModelProfiles, findCameraModelProfile } = require('../registry/cameraModelProfiles');
 const { AuditLogRepository } = require('../registry/auditLogRepository');
 const { RuntimeStateRepository } = require('../registry/runtimeStateRepository');
+const {
+  normalizeMode,
+  parsePorts,
+  runStreamDiagnostics
+} = require('../diagnostics/streamDiagnostics');
 
 function cameraStatusFromState(state, sample, protocols) {
   if (state === CAMERA_STATES.IN_RECOVERY) return 'recovering';
@@ -29,7 +34,7 @@ function healthFrom(status, sample) {
 }
 
 class DashboardRuntime {
-  constructor() {
+  constructor(options = {}) {
     this.registry = new CameraRegistry();
     this.store = new InMemoryStore();
     this.auditLog = new AuditLogRepository();
@@ -37,12 +42,16 @@ class DashboardRuntime {
     this.notifier = new TelegramNotifier();
     this.recoveryClient = new CgiRecoveryClient();
     this.probe = new ProtocolProbe();
+    this.streamDiagnosticsRunner = options.streamDiagnosticsRunner || runStreamDiagnostics;
+    const ttlCandidate = Number(options.streamDiagnosticsTtlMs || process.env.OBSERVABILITY_STREAM_DIAG_TTL_MS || 30000);
+    this.streamDiagnosticsTtlMs = Number.isFinite(ttlCandidate) && ttlCandidate > 0 ? ttlCandidate : 30000;
     this.lastCycleAt = 0;
     this.lastCycleDurationMs = 0;
     this.cycleCount = 0;
     this.startedAt = Date.now();
     this.minCycleMs = 3000;
     this.healthHistory = new Map();
+    this.streamDiagnosticsCache = null;
     this.loadPersistedRuntimeState();
   }
 
@@ -206,6 +215,82 @@ class DashboardRuntime {
     };
   }
 
+  getStreamDiagnostics(options = {}) {
+    const cameraIp = options.cameraIp || process.env.CAMERA_IP;
+    const cameraLogin = options.cameraLogin || process.env.CAMERA_LOGIN;
+    const cameraPassword = options.cameraPassword || process.env.CAMERA_PASSWORD;
+
+    if (!cameraIp || !cameraLogin || !cameraPassword) {
+      return {
+        enabled: false,
+        skipped: true,
+        reason: 'camera_credentials_missing',
+        generatedAt: new Date().toISOString()
+      };
+    }
+
+    const mode = normalizeMode(options.mode || process.env.OBSERVABILITY_STREAM_DIAG_MODE || 'probe');
+    const cacheKey = [
+      cameraIp,
+      cameraLogin,
+      cameraPassword,
+      mode,
+      String(process.env.CAMERA_ONVIF_PORTS || '')
+    ].join('|');
+    const now = Date.now();
+    if (
+      this.streamDiagnosticsCache &&
+      this.streamDiagnosticsCache.key === cacheKey &&
+      now < this.streamDiagnosticsCache.expiresAt
+    ) {
+      return this.streamDiagnosticsCache.value;
+    }
+
+    const result = this.streamDiagnosticsRunner({
+      mode,
+      cameraIp,
+      cameraLogin,
+      cameraPassword,
+      onvifPorts: parsePorts(process.env.CAMERA_ONVIF_PORTS)
+    });
+
+    const snapshot = {
+      enabled: true,
+      skipped: false,
+      mode,
+      ok: Boolean(result.ok),
+      step: result.step,
+      error: result.error || null,
+      generatedAt: new Date().toISOString(),
+      streamingUri: result.inspection?.streamingUri || null,
+      deviceInformation: result.inspection?.deviceInformation || null,
+      capabilities: result.inspection?.capabilities || null,
+      profiles: result.inspection?.profiles || null,
+      probe: result.probe
+        ? {
+            ok: Boolean(result.probe.ok),
+            status: result.probe.status,
+            timedOut: Boolean(result.probe.timedOut)
+          }
+        : null,
+      play: result.play
+        ? {
+            ok: Boolean(result.play.ok),
+            status: result.play.status,
+            timedOut: Boolean(result.play.timedOut)
+          }
+        : null
+    };
+
+    this.streamDiagnosticsCache = {
+      key: cacheKey,
+      expiresAt: now + this.streamDiagnosticsTtlMs,
+      value: snapshot
+    };
+
+    return snapshot;
+  }
+
   getObservabilitySnapshot(options = {}) {
     if (!options.skipCycle) this.ensureFreshCycle();
     const cameras = this.registry.list();
@@ -276,7 +361,8 @@ class DashboardRuntime {
       telemetry: {
         samplesAnalyzed: recentSamples.length,
         avgLatencyMs
-      }
+      },
+      streamDiagnostics: this.getStreamDiagnostics()
     };
   }
 

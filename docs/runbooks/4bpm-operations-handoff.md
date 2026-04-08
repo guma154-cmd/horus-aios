@@ -9,7 +9,7 @@ Plataforma 4BPM para watchdog, telemetria e automacao de cameras IP Intelbras.
 - Probes ICMP/RTSP/ONVIF e recovery automatizado/manual
 - Alerta Telegram integrado
 - Auditoria persistida em `.aios/audit-events.json`
-- Endpoints de observabilidade e health ativos
+- Endpoints de observabilidade e health ativos, com `streamDiagnostics` quando a camera de bancada estiver configurada no ambiente
 - Backup/restore operacional disponivel via API protegida
 - Smoke de persistencia apos restart disponivel via teste automatizado
 - Doctor smoke automatizado disponivel via teste dedicado, validando `runtime-state.json`
@@ -18,6 +18,7 @@ Plataforma 4BPM para watchdog, telemetria e automacao de cameras IP Intelbras.
 - `GET /api/health`
 - `GET /api/dashboard`
 - `GET /api/observability`
+- `GET /api/observability` tambem expõe `streamDiagnostics` quando `CAMERA_IP`, `CAMERA_LOGIN` e `CAMERA_PASSWORD` estão definidos
 - `GET /api/audit/events?limit=100`
 - `POST /api/alerts/telegram/test`
 - `GET /api/ops/backup`
@@ -39,7 +40,7 @@ Plataforma 4BPM para watchdog, telemetria e automacao de cameras IP Intelbras.
 
 ## Procedimento Diario
 1. Verificar `api/health` e `api/observability`
-2. Monitorar blocos `Incidentes`, `Watchdog`, `Auditoria`
+2. Monitorar blocos `Incidentes`, `Watchdog`, `Auditoria` e `streamDiagnostics` quando a camera de bancada estiver configurada
 3. Executar acao manual apenas quando recovery automatico nao resolver
 
 ## Recuperacao Basica

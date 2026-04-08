@@ -58,6 +58,8 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    curl http://localhost:4174/api/dashboard
    curl http://localhost:4174/api/observability
    ```
+   - quando a camera de bancada estiver configurada no ambiente, `GET /api/observability` tambem devolve `streamDiagnostics`
+   - esse bloco usa modo leve por padrao (`probe`) e cache curto para nao pesar o painel
 2. Teste de alerta Telegram:
    ```bash
    curl -X POST http://localhost:4174/api/alerts/telegram/test -H "Content-Type: application/json" -H "x-ops-token: $OPS_API_TOKEN" -d "{}"

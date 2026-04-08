@@ -131,6 +131,8 @@ async function main() {
     assert.equal(observability.json.protocols.rtspUp, 0);
     assert.equal(observability.json.protocols.onvifUp, 0);
     assert.equal(observability.json.watchdog.totalActions, 0);
+    assert.equal(observability.json.streamDiagnostics.enabled, false);
+    assert.equal(observability.json.streamDiagnostics.skipped, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     process.chdir(oldCwd);

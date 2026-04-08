@@ -15,6 +15,7 @@ para acelerar handoff e garantir validação objetiva antes de produção.
 4. Existe script doctor único para validar saúde operacional fim a fim.
 5. Runbook e handoff foram atualizados para operação.
 6. Teste automatizado cobre endpoint de observabilidade.
+7. Quando a camera de bancada está configurada no ambiente, a observabilidade expõe um bloco `streamDiagnostics` com o mesmo sinal usado pelo doctor.
 
 ## Tasks / Subtasks
 - [x] Implementar `GET /api/observability`.
@@ -43,15 +44,19 @@ GPT-5 Codex
 - Observabilidade operacional integrada no backend e frontend.
 - Bootstrap e doctor consolidados para validação rápida de ambiente.
 - Handoff operacional documentado para continuidade de NOC.
+- O snapshot de observabilidade agora inclui `streamDiagnostics` quando as credenciais da camera estão disponíveis no ambiente.
 
 ### File List
 - `packages/camera-watchdog/src/runtime/dashboardRuntime.js`
+- `packages/camera-watchdog/src/diagnostics/streamDiagnostics.js`
 - `packages/camera-dashboard/server.js`
 - `packages/camera-dashboard/web/index.html`
 - `packages/camera-dashboard/web/styles.css`
 - `packages/camera-dashboard/web/app.js`
 - `bin/ops-bootstrap.js`
 - `bin/ops-doctor.js`
+- `bin/stream-diagnostics.js`
+- `tests/dashboard-smoke.test.js`
 - `tests/observability-api.test.js`
 - `package.json`
 - `docs/runbooks/4bpm-ops-center-runbook.md`

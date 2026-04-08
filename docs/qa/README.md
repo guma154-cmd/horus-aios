@@ -21,6 +21,8 @@ Para mudanças operacionais, validar também:
 - `npm run ops:doctor`
 - o smoke ou fluxo de API específico tocado pela story
 - quando `CAMERA_IP`, `CAMERA_LOGIN` e `CAMERA_PASSWORD` estiverem definidos, o `ops:doctor` também executa o diagnóstico RTSP/ONVIF da camera
+- a API de observabilidade passa a expor `streamDiagnostics` quando as credenciais da camera estão configuradas no ambiente
+- o bloco `streamDiagnostics` na observabilidade usa modo leve por padrao (`probe`) e mantém cache curto para nao pesar o painel
 
 Quando a mudança tocar a camada ONVIF:
 - `npm run test:onvif-probe`
@@ -50,6 +52,8 @@ Usar para repositórios, helpers e lógica de decisão.
 
 ### Integração
 Usar para handlers HTTP, fluxos de runtime, persistência e verificações de segurança.
+Exemplo atual: `GET /api/observability` também carrega o bloco `streamDiagnostics` quando a camera de bancada está configurada.
+O doctor usa o caminho completo com `ffprobe` e `ffplay`; a observabilidade fica no modo de diagnóstico leve e cacheado.
 
 ### Smoke
 Usar para dashboard, health, observability, backup/restore e comportamento de bootstrap.
