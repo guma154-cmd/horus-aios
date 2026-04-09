@@ -160,8 +160,8 @@ function startServer({ port = 4174, rootDir, runtimeOptions = {} }) {
       if (!requireOpsAuth(req, res)) return;
       readJsonBody(req)
         .then((body) => {
-          if (!body.id || !body.name || !body.ip || !body.login || !body.password) {
-            sendJson(res, 400, { error: 'id_name_ip_login_password_required' });
+          if (!body.name || !body.ip || !body.login || !body.password) {
+            sendJson(res, 400, { error: 'name_ip_login_password_required' });
             return;
           }
           if (body.validate_before_save === true) {

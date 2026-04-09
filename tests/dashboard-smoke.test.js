@@ -108,6 +108,10 @@ async function main() {
     assert.equal(homepage.headers['content-type']?.includes('text/html'), true);
     assert.match(homepage.body, /<title>4BPM Ops Center<\/title>/);
     assert.match(homepage.body, /Centro de Operações de Câmeras/);
+    assert.equal(homepage.body.includes('name="id"'), false);
+    assert.equal(homepage.body.includes('id="camera-profile-select"'), false);
+    assert.equal(homepage.body.includes('supports_rtsp_main'), false);
+    assert.match(homepage.body, /Testar conexão/);
 
     const health = await requestJson(port, '/api/health');
     assert.equal(health.statusCode, 200);

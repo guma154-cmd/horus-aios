@@ -121,20 +121,14 @@
           <button class="btn btn-ghost" id="close-camera-modal">Fechar</button>
         </header>
         <form id="camera-form" class="camera-form">
-          <label>ID<input required name="id" /></label>
           <label>Nome<input required name="name" /></label>
           <label>IP<input required name="ip" /></label>
           <label>Login<input required name="login" /></label>
           <label>Senha<input required name="password" type="password" /></label>
-          <label>Perfil de Modelo<select name="profileId" id="camera-profile-select"></select></label>
           <label>RTSP Port<input name="rtspPort" type="number" value="554" /></label>
           <label>ONVIF Ports (csv)<input name="onvifPorts" value="80,8899" /></label>
-          <label class="checkbox-row"><input name="supports_cgi" type="checkbox" checked /> CGI</label>
-          <label class="checkbox-row"><input name="supports_rtsp_main" type="checkbox" checked /> RTSP</label>
-          <label class="checkbox-row"><input name="supports_onvif" type="checkbox" checked /> ONVIF</label>
-          <label class="checkbox-row"><input name="supports_snmp" type="checkbox" /> SNMP</label>
           <div class="modal-actions modal-actions-secondary">
-            <button type="button" class="btn btn-ghost" id="test-camera-connectivity">Testar conectividade</button>
+            <button type="button" class="btn btn-ghost" id="test-camera-connectivity">Testar conexão</button>
           </div>
           <div class="connectivity-result" id="connectivity-result"></div>
           <div class="modal-actions">

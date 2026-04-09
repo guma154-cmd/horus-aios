@@ -2,7 +2,7 @@
 
 ## 1. Objetivo de QA
 Validar os caminhos operacionais que mais importam:
-- onboarding de câmera
+- onboarding de câmera com ID automatico e perfil detectado da propria camera
 - verificações de conectividade
 - recuperação manual
 - segurança e auditoria
@@ -57,6 +57,9 @@ O doctor usa o caminho completo com `ffprobe` e `ffplay`; a observabilidade fica
 
 ### Smoke
 Usar para dashboard, health, observability, backup/restore e comportamento de bootstrap.
+Para mudanças na tela de cadastro de câmera, incluir:
+- `npm run test:dashboard-smoke`
+- `npm run test:camera-profile-detection`
 
 ### Manual
 Usar somente quando a story depender de uma câmera real, um dispositivo de laboratório ou um canal de mensagem que não possa ser simulado por completo.
@@ -70,7 +73,7 @@ Usar somente quando a story depender de uma câmera real, um dispositivo de labo
 
 ### Médio Risco
 - recuperação do watchdog
-- onboarding de câmera
+- onboarding de câmera com auto-deteccao
 - snapshots de observability
 
 ### Baixo Risco
@@ -87,6 +90,7 @@ Os testes existentes já cobrem:
 - diagnóstico de mídia RTSP via `ffprobe` e `ffplay`
 - smoke de `ffplay` sem audio para camera video-only
 - diagnóstico de mídia RTSP integrado ao `ops:doctor`
+- cadastro de câmera com ID automático e perfil inferido do ONVIF
 - repositório de audit log
 - repositório de runtime state
 - API de backup e restore

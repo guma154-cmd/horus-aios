@@ -14,11 +14,11 @@ let observability = null;
 let activeFilter = 'all';
 let activeSearch = '';
 let registryCameras = [];
-let modelProfiles = [];
 let lastConnectivityResult = {
   tested: false,
   icmpOk: false,
-  protocols: { rtsp: false, onvif: false, snmp: false }
+  protocols: { rtsp: false, onvif: false, snmp: false },
+  detectedProfile: null
 };
 
 function severityRank(status, watchdog) {
@@ -252,6 +252,32 @@ function updateFilterButtons() {
   });
 }
 
+function parsePortsFromInput(value, fallback = '80,8899') {
+  return String(value || fallback)
+    .split(',')
+    .map((item) => Number(item.trim()))
+    .filter((item) => Number.isFinite(item) && item > 0);
+}
+
+function formatDetectedProfile(profile) {
+  if (!profile) return 'Perfil não detectado';
+  const vendor = profile.vendor || 'Fabricante desconhecido';
+  const model = profile.model || 'Modelo desconhecido';
+  const profileId = profile.profileId || 'sem-id';
+  return `${vendor} • ${model} • ${profileId}`;
+}
+
+function applyDetectedProfileToForm(profile) {
+  const form = document.getElementById('camera-form');
+  if (!form || !profile) return;
+  if (profile.rtspPort) {
+    form.elements.rtspPort.value = String(profile.rtspPort);
+  }
+  if (Array.isArray(profile.onvifPorts) && profile.onvifPorts.length > 0) {
+    form.elements.onvifPorts.value = profile.onvifPorts.join(',');
+  }
+}
+
 async function refreshFromApi() {
   const response = await fetch('/api/dashboard', { cache: 'no-store' });
   if (!response.ok) throw new Error(`dashboard api failed: ${response.status}`);
@@ -282,13 +308,6 @@ async function refreshRegistry() {
   if (!response.ok) throw new Error(`camera_registry_api_failed:${response.status}`);
   const payload = await response.json();
   registryCameras = payload.cameras || [];
-}
-
-async function refreshProfiles() {
-  const response = await fetch('/api/camera-profiles', { cache: 'no-store' });
-  if (!response.ok) throw new Error(`camera_profiles_api_failed:${response.status}`);
-  const payload = await response.json();
-  modelProfiles = payload.profiles || [];
 }
 
 function renderRuntimeHealth() {
@@ -356,46 +375,34 @@ function openCameraModal(camera) {
   const title = document.getElementById('camera-modal-title');
   const resultBox = document.getElementById('connectivity-result');
   if (!backdrop || !form || !title) return;
-  populateProfileSelect(form);
 
   form.reset();
   title.textContent = camera ? `Editar Câmera: ${camera.name}` : 'Cadastro de Câmera';
   if (resultBox) {
     resultBox.className = 'connectivity-result empty';
-    resultBox.textContent = 'Teste de conectividade ainda não executado.';
+    resultBox.textContent = 'Teste de conexão ainda não executado. O perfil será detectado automaticamente.';
   }
   lastConnectivityResult = {
     tested: false,
     icmpOk: false,
-    protocols: { rtsp: false, onvif: false, snmp: false }
+    protocols: { rtsp: false, onvif: false, snmp: false },
+    detectedProfile: null
   };
 
   if (camera) {
-    form.elements.id.value = camera.id || '';
     form.elements.name.value = camera.name || '';
     form.elements.ip.value = camera.ip || '';
     form.elements.login.value = camera.login || '';
     form.elements.password.value = camera.password || '';
     form.elements.rtspPort.value = camera.rtspPort || 554;
     form.elements.onvifPorts.value = Array.isArray(camera.onvifPorts) ? camera.onvifPorts.join(',') : '80,8899';
-    form.elements.profileId.value = camera.profileId || '';
-    form.elements.supports_cgi.checked = Boolean(camera.capabilities?.supports_cgi);
-    form.elements.supports_rtsp_main.checked = Boolean(camera.capabilities?.supports_rtsp_main);
-    form.elements.supports_onvif.checked = Boolean(camera.capabilities?.supports_onvif);
-    form.elements.supports_snmp.checked = Boolean(camera.capabilities?.supports_snmp);
+    if (resultBox && camera.profileId) {
+      resultBox.className = 'connectivity-result empty';
+      resultBox.textContent = `Perfil salvo na câmera: ${camera.profileId}`;
+    }
   }
 
   backdrop.classList.remove('hidden');
-}
-
-function populateProfileSelect(form) {
-  const select = form.elements.profileId;
-  if (!select) return;
-  const options = ['<option value="">Sem perfil</option>']
-    .concat(
-      modelProfiles.map((profile) => `<option value="${profile.profileId}">${profile.vendor} - ${profile.model}</option>`)
-    );
-  select.innerHTML = options.join('');
 }
 
 function closeCameraModal() {
@@ -403,26 +410,27 @@ function closeCameraModal() {
   if (backdrop) backdrop.classList.add('hidden');
 }
 
-function buildCameraPayloadFromForm(form) {
+function buildCameraPayloadFromForm(form, options = {}) {
+  const testing = Boolean(options.forTest);
+  const detectedProfile = lastConnectivityResult.detectedProfile || null;
+  const fallbackCapabilities = {
+    supports_cgi: true,
+    supports_rtsp_main: testing ? true : Boolean(lastConnectivityResult.protocols.rtsp),
+    supports_onvif: testing ? true : Boolean(lastConnectivityResult.protocols.onvif),
+    supports_snmp: testing ? false : Boolean(lastConnectivityResult.protocols.snmp)
+  };
+
   return {
-    id: form.elements.id.value.trim(),
     name: form.elements.name.value.trim(),
     ip: form.elements.ip.value.trim(),
     login: form.elements.login.value.trim(),
     password: form.elements.password.value,
-    profileId: form.elements.profileId.value || null,
-    rtspPort: Number(form.elements.rtspPort.value || 554),
-    onvifPorts: String(form.elements.onvifPorts.value || '80,8899')
-      .split(',')
-      .map((item) => Number(item.trim()))
-      .filter((item) => Number.isFinite(item) && item > 0),
+    profileId: detectedProfile?.profileId || null,
+    profile: detectedProfile,
+    rtspPort: Number(form.elements.rtspPort.value || detectedProfile?.rtspPort || 554),
+    onvifPorts: parsePortsFromInput(form.elements.onvifPorts.value, detectedProfile?.onvifPorts?.join(',') || '80,8899'),
     maintenanceMode: false,
-    capabilities: {
-      supports_cgi: Boolean(form.elements.supports_cgi.checked),
-      supports_rtsp_main: Boolean(form.elements.supports_rtsp_main.checked),
-      supports_onvif: Boolean(form.elements.supports_onvif.checked),
-      supports_snmp: Boolean(form.elements.supports_snmp.checked)
-    },
+    capabilities: detectedProfile?.capabilities || fallbackCapabilities,
     watchdog: {
       enabled: true,
       mode: 'auto_recovery',
@@ -446,11 +454,13 @@ function renderConnectivityResult(payload) {
   const onvif = payload.protocols?.onvif ? 'OK' : 'FALHA';
   const snmp = payload.protocols?.snmp ? 'OK' : 'FALHA';
   const latency = payload.icmp?.latencyMs ? `${payload.icmp.latencyMs}ms` : '--';
+  const detectedProfile = payload.detectedProfile || null;
   box.innerHTML = `
     <div class="connectivity-line"><span>ICMP</span><span class="${payload.icmp?.ok ? 'conn-ok' : 'conn-fail'}">${icmp} (${latency})</span></div>
     <div class="connectivity-line"><span>RTSP</span><span class="${payload.protocols?.rtsp ? 'conn-ok' : 'conn-fail'}">${rtsp}</span></div>
     <div class="connectivity-line"><span>ONVIF</span><span class="${payload.protocols?.onvif ? 'conn-ok' : 'conn-fail'}">${onvif}</span></div>
     <div class="connectivity-line"><span>SNMP</span><span class="${payload.protocols?.snmp ? 'conn-ok' : 'conn-fail'}">${snmp}</span></div>
+    <div class="connectivity-line"><span>Perfil detectado</span><span class="${detectedProfile ? 'conn-ok' : 'conn-warn'}">${formatDetectedProfile(detectedProfile)}</span></div>
   `;
   lastConnectivityResult = {
     tested: true,
@@ -459,8 +469,10 @@ function renderConnectivityResult(payload) {
       rtsp: Boolean(payload.protocols?.rtsp),
       onvif: Boolean(payload.protocols?.onvif),
       snmp: Boolean(payload.protocols?.snmp)
-    }
+    },
+    detectedProfile
   };
+  applyDetectedProfileToForm(detectedProfile);
 }
 
 function renderConnectivityMessage(message, type = 'warn') {
@@ -476,21 +488,23 @@ function canSaveCamera(form) {
     return false;
   }
   if (!lastConnectivityResult.tested) {
-    renderConnectivityMessage('Execute o teste de conectividade antes de salvar.', 'warn');
+    renderConnectivityMessage('Execute o teste de conexão antes de salvar.', 'warn');
     return false;
   }
   if (!lastConnectivityResult.icmpOk) {
     renderConnectivityMessage('ICMP falhou. Cadastro bloqueado para evitar câmera inacessível.', 'fail');
     return false;
   }
-  const needRtsp = Boolean(form.elements.supports_rtsp_main.checked);
-  const needOnvif = Boolean(form.elements.supports_onvif.checked);
-  if (needRtsp && !lastConnectivityResult.protocols.rtsp) {
-    renderConnectivityMessage('RTSP marcado como obrigatório, mas teste falhou.', 'fail');
+  if (!lastConnectivityResult.protocols.rtsp) {
+    renderConnectivityMessage('RTSP falhou. Cadastro bloqueado para evitar câmera sem vídeo.', 'fail');
     return false;
   }
-  if (needOnvif && !lastConnectivityResult.protocols.onvif) {
-    renderConnectivityMessage('ONVIF marcado como obrigatório, mas teste falhou.', 'fail');
+  if (!lastConnectivityResult.protocols.onvif) {
+    renderConnectivityMessage('ONVIF falhou. Execute a identificação automática da câmera antes de salvar.', 'fail');
+    return false;
+  }
+  if (!lastConnectivityResult.detectedProfile) {
+    renderConnectivityMessage('Perfil da câmera não detectado. O app precisa reconhecer o modelo pela própria câmera.', 'fail');
     return false;
   }
   return true;
@@ -499,7 +513,7 @@ function canSaveCamera(form) {
 async function testConnectivityFromForm() {
   const form = document.getElementById('camera-form');
   if (!form) return;
-  const payload = buildCameraPayloadFromForm(form);
+  const payload = buildCameraPayloadFromForm(form, { forTest: true });
   const response = await fetch('/api/cameras/test-connectivity', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -664,7 +678,6 @@ async function init() {
   updateFilterButtons();
 
   try {
-    await refreshProfiles();
     await refreshRegistry();
     await refreshRuntimeHealth();
     await refreshAuditEvents();
@@ -677,7 +690,6 @@ async function init() {
 
   setInterval(async () => {
     try {
-      await refreshProfiles();
       await refreshRegistry();
       await refreshRuntimeHealth();
       await refreshAuditEvents();

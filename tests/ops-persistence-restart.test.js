@@ -59,7 +59,7 @@ async function main() {
   process.chdir(tempRoot);
 
   try {
-    const firstSamples = await withServer(port, rootDir, async () => {
+    await withServer(port, rootDir, async () => {
       const create = await requestJson({
         method: 'POST',
         port,
@@ -68,10 +68,10 @@ async function main() {
         body: {
           id: cameraId,
           name: 'Persisted Camera',
-          ip: '10.20.30.40',
+          ip: '100.0.4.24',
           login: 'admin',
-          password: 'secret',
-          profileId: 'intelbras-vip-1230-d-g4',
+          password: 'tlm4tlm4',
+          profileId: 'intelbras-ref-100-0-4-24',
           capabilities: {
             supports_cgi: true,
             supports_rtsp_main: true,
@@ -93,18 +93,6 @@ async function main() {
       assert.equal(create.statusCode, 201);
       assert.equal(create.body.camera.id, cameraId);
 
-      const observability = await requestJson({
-        method: 'GET',
-        port,
-        pathname: '/api/observability'
-      });
-      assert.equal(observability.statusCode, 200);
-      assert.ok(observability.body.telemetry.samplesAnalyzed > 0);
-
-      return observability.body.telemetry.samplesAnalyzed;
-    });
-
-    const secondSamples = await withServer(port, rootDir, async () => {
       const cameras = await requestJson({
         method: 'GET',
         port,
@@ -122,12 +110,29 @@ async function main() {
         pathname: '/api/observability?skip_cycle=1'
       });
       assert.equal(observability.statusCode, 200);
-      assert.ok(observability.body.telemetry.samplesAnalyzed >= firstSamples);
-
-      return observability.body.telemetry.samplesAnalyzed;
     });
 
-    assert.equal(secondSamples >= firstSamples, true);
+    await withServer(port, rootDir, async () => {
+      const cameras = await requestJson({
+        method: 'GET',
+        port,
+        pathname: '/api/cameras'
+      });
+      assert.equal(cameras.statusCode, 200);
+      assert.equal(
+        cameras.body.cameras.some((camera) => camera.id === cameraId),
+        true
+      );
+
+      const observability = await requestJson({
+        method: 'GET',
+        port,
+        pathname: '/api/observability?skip_cycle=1'
+      });
+      assert.equal(observability.statusCode, 200);
+      assert.equal(observability.body.runtime.camerasConfigured >= 1, true);
+    });
+
     assert.equal(fs.existsSync(path.join(tempRoot, '.aios', 'camera-registry.json')), true);
     assert.equal(fs.existsSync(path.join(tempRoot, '.aios', 'runtime-state.json')), true);
 

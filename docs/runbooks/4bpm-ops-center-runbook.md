@@ -69,7 +69,9 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    curl -X POST http://localhost:4174/api/cameras/test-connectivity -H "Content-Type: application/json" -d '{"ip":"192.168.1.10","name":"Cam Teste","rtspPort":554,"onvifPorts":[80,8899],"capabilities":{"supports_rtsp_main":true,"supports_onvif":true}}'
    ```
 4. Validacao ONVIF em camera real:
-   - use o teste de conectividade acima com `supports_onvif=true`
+   - o modal de cadastro nao pede mais `ID` nem selecao manual de perfil
+   - o botao `Testar conexao` detecta modelo/perfil a partir da propria camera quando o ONVIF responde
+   - use o teste de conectividade acima com `supports_onvif=true` quando for validar o backend diretamente
    - se a camera exigir senha, o backend deve validar o canal ONVIF com autenticao Digest no endpoint de device service
    - se ICMP e RTSP responderem, mas ONVIF nao, verificar URL do endpoint, portas configuradas, credenciais e o retorno de `GetCapabilities`/`GetProfiles`
    - se o RTSP nao abrir, validar a `streamingUri` com `GetStreamUri` e depois usar `ffprobe`/`ffplay`
@@ -93,10 +95,11 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    - abrir ticket com evidencia: horario, IP, eventos, acao executada
 
 ## 7. Cadastro seguro de camera
-- Sempre executar teste de conectividade no modal antes de salvar
+- Sempre executar teste de conexao no modal antes de salvar
 - Campos obrigatorios no cadastro: `IP`, `Login`, `Senha`
 - O backend bloqueia salvamento quando `validate_before_save=true` e conectividade obrigatoria falha
-- Usar perfil de modelo Intelbras quando aplicavel para herdar portas/capacidades
+- O aplicativo gera o `ID` da camera automaticamente e detecta o perfil/modelo pela propria camera via ONVIF
+- O cadastro nao pede selecao manual de perfil nem caixas de selecao de capacidade
 
 ## 8. Comandos de manutencao
 - Logs do container:

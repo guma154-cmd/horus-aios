@@ -52,6 +52,22 @@ function defaultCameras() {
   ];
 }
 
+function normalizeCameraIdPart(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildCameraId(camera) {
+  const ipSlug = normalizeCameraIdPart(camera.ip);
+  const nameSlug = normalizeCameraIdPart(camera.name);
+  const base = ipSlug || nameSlug || `camera-${Date.now()}`;
+  return base.startsWith('cam-') ? base : `cam-${base}`;
+}
+
 class CameraRegistry {
   constructor(baseDir = process.cwd()) {
     this.filePath = path.join(baseDir, '.aios', 'camera-registry.json');
@@ -87,11 +103,12 @@ class CameraRegistry {
 
   upsert(camera) {
     const all = this.readAll();
-    const index = all.findIndex((item) => item.id === camera.id);
-    if (index >= 0) all[index] = { ...all[index], ...camera };
-    else all.push(camera);
+    const nextCamera = camera.id ? camera : { ...camera, id: buildCameraId(camera) };
+    const index = all.findIndex((item) => item.id === nextCamera.id);
+    if (index >= 0) all[index] = { ...all[index], ...nextCamera };
+    else all.push(nextCamera);
     this.writeAll(all);
-    return camera;
+    return index >= 0 ? all[index] : nextCamera;
   }
 
   deleteById(id) {

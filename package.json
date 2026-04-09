@@ -14,6 +14,7 @@
     "watchdog:phase1": "node bin/watchdog-phase1.js",
     "test:watchdog": "node tests/watchdog-phase1.test.js",
     "test:dashboard-smoke": "node tests/dashboard-smoke.test.js",
+    "test:camera-profile-detection": "node tests/camera-profile-detection.test.js",
     "test:onvif-probe": "node tests/onvif-probe.test.js",
     "test:ops-security": "node tests/ops-security-api.test.js",
     "test:audit-store": "node tests/audit-log-repository.test.js",

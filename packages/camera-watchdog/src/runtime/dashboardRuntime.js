@@ -7,12 +7,17 @@ const { runPhase1Cycle } = require('../runPhase1');
 const { CAMERA_STATES } = require('../watchdogEngine');
 const { ProtocolProbe } = require('./protocolProbe');
 const { CameraRegistry } = require('../registry/cameraRegistry');
-const { listCameraModelProfiles, findCameraModelProfile } = require('../registry/cameraModelProfiles');
+const {
+  listCameraModelProfiles,
+  findCameraModelProfile,
+  findCameraModelProfileByDeviceInformation
+} = require('../registry/cameraModelProfiles');
 const { AuditLogRepository } = require('../registry/auditLogRepository');
 const { RuntimeStateRepository } = require('../registry/runtimeStateRepository');
 const {
   normalizeMode,
   parsePorts,
+  inspectStreamCamera,
   runStreamDiagnostics
 } = require('../diagnostics/streamDiagnostics');
 
@@ -176,19 +181,30 @@ class DashboardRuntime {
   }
 
   upsertCamera(camera, options = {}) {
+    const detectedProfile = camera.profile || null;
     const profile = camera.profileId ? findCameraModelProfile(camera.profileId) : null;
+    const effectiveProfile = profile || detectedProfile;
+    const defaultCapabilities = {
+      supports_cgi: true,
+      supports_rtsp_main: true,
+      supports_onvif: true,
+      supports_snmp: false
+    };
     const normalized = {
       ...camera,
-      login: camera.login || profile?.defaultLogin || '',
+      id: camera.id || null,
+      login: camera.login || effectiveProfile?.defaultLogin || '',
       password: camera.password || '',
-      rtspPort: camera.rtspPort || profile?.rtspPort || 554,
-      onvifPorts: camera.onvifPorts || profile?.onvifPorts || [80, 8899],
+      profileId: effectiveProfile?.profileId || camera.profileId || null,
+      profile: effectiveProfile || null,
+      rtspPort: camera.rtspPort || effectiveProfile?.rtspPort || 554,
+      onvifPorts: camera.onvifPorts || effectiveProfile?.onvifPorts || [80, 8899],
       capabilities: {
-        ...(profile?.capabilities || {}),
+        ...(effectiveProfile?.capabilities || defaultCapabilities),
         ...(camera.capabilities || {})
       },
       recovery: {
-        ...(profile?.recovery || {}),
+        ...(effectiveProfile?.recovery || {}),
         ...(camera.recovery || { cgiRebootEndpoint: '/cgi-bin/magicBox.cgi?action=reboot' })
       }
     };
@@ -402,6 +418,23 @@ class DashboardRuntime {
       }
     };
     const sample = this.probe.testConnectivity(candidate, { includeFallback: false });
+    const inspection = sample.onvif
+      ? inspectStreamCamera({
+          cameraIp: candidate.ip,
+          cameraLogin: candidate.login,
+          cameraPassword: candidate.password,
+          onvifPorts: candidate.onvifPorts
+        })
+      : null;
+    const detectedProfile = inspection?.ok
+      ? findCameraModelProfileByDeviceInformation(inspection.deviceInformation, {
+          ip: candidate.ip,
+          rtspPort: candidate.rtspPort,
+          onvifPorts: candidate.onvifPorts,
+          capabilities: candidate.capabilities
+        })
+      : null;
+
     return {
       camera: { id: candidate.id, name: candidate.name, ip: candidate.ip },
       observedAt: sample.observedAt,
@@ -411,7 +444,30 @@ class DashboardRuntime {
         onvif: sample.onvif,
         snmp: sample.snmp
       },
-      fallbackUsed: sample.fallbackUsed
+      fallbackUsed: sample.fallbackUsed,
+      inspection: inspection
+        ? {
+            ok: Boolean(inspection.ok),
+            step: inspection.step,
+            deviceInformation: inspection.deviceInformation,
+            capabilities: inspection.capabilities,
+            profiles: inspection.profiles,
+            streamingUri: inspection.streamingUri || null
+          }
+        : null,
+      detectedProfile: detectedProfile
+        ? {
+            profileId: detectedProfile.profileId,
+            vendor: detectedProfile.vendor,
+            model: detectedProfile.model,
+            firmware: detectedProfile.firmware,
+            capabilities: detectedProfile.capabilities,
+            rtspPort: detectedProfile.rtspPort,
+            onvifPorts: detectedProfile.onvifPorts,
+            recovery: detectedProfile.recovery,
+            detectedFrom: detectedProfile.detectedFrom || 'catalog'
+          }
+        : null
     };
   }
 
