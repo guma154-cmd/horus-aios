@@ -20,6 +20,8 @@ Adicionar validacao de conectividade antes de salvar camera:
 - [x] Expor metodo de teste no runtime.
 - [x] Atualizar modal e estilos para resultado de teste.
 - [x] Conectar acao de teste no frontend.
+- [x] Corrigir teste ONVIF para preservar credenciais fornecidas no modal.
+- [x] Integrar probe SNMPv3 real com suporte a credenciais globais de ambiente.
 - [x] Validar API e quality gates.
 
 ## Skills Aplicadas
@@ -29,10 +31,18 @@ Adicionar validacao de conectividade antes de salvar camera:
 - `camera_telemetry_backend`
 
 ## File List
+- `package.json`
+- `package-lock.json`
+- `.env.example`
+- `docs/runbooks/4bpm-ops-center-runbook.md`
 - `packages/camera-dashboard/server.js`
 - `packages/camera-watchdog/src/runtime/dashboardRuntime.js`
 - `packages/camera-watchdog/src/runtime/protocolProbe.js`
 - `packages/camera-dashboard/web/index.html`
 - `packages/camera-dashboard/web/styles.css`
 - `packages/camera-dashboard/web/app.js`
+- `packages/camera-watchdog/src/protocols/snmpProbe.js`
+- `packages/camera-watchdog/src/protocols/snmpProbeWorker.js`
+- `tests/camera-connectivity-runtime.test.js`
+- `tests/snmp-probe.test.js`
 - `docs/stories/4bpm-camera-connectivity-validation-v8.md`

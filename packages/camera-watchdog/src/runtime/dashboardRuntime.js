@@ -14,12 +14,32 @@ const {
 } = require('../registry/cameraModelProfiles');
 const { AuditLogRepository } = require('../registry/auditLogRepository');
 const { RuntimeStateRepository } = require('../registry/runtimeStateRepository');
+const { OpsSettingsRepository } = require('../registry/opsSettingsRepository');
 const {
   normalizeMode,
   parsePorts,
   inspectStreamCamera,
   runStreamDiagnostics
 } = require('../diagnostics/streamDiagnostics');
+const { resolveCameraSnmpConfig, hasSnmpCredentials } = require('../protocols/snmpProbe');
+const { buildTelegramTestMessage } = require('../notifiers/telegramMessageFormatter');
+
+function shouldEnableSnmp(capabilities = {}, resolvedSnmp = {}) {
+  return Boolean(capabilities?.supports_snmp || hasSnmpCredentials(resolvedSnmp));
+}
+
+function normalizeCameraSnmpConfig(camera = {}) {
+  const resolvedSnmp = resolveCameraSnmpConfig(camera);
+  const supportsSnmp = shouldEnableSnmp(camera.capabilities, resolvedSnmp);
+  return {
+    ...camera,
+    snmp: supportsSnmp ? resolvedSnmp : null,
+    capabilities: {
+      ...(camera.capabilities || {}),
+      supports_snmp: supportsSnmp
+    }
+  };
+}
 
 function cameraStatusFromState(state, sample, protocols) {
   if (state === CAMERA_STATES.IN_RECOVERY) return 'recovering';
@@ -44,9 +64,14 @@ class DashboardRuntime {
     this.store = new InMemoryStore();
     this.auditLog = new AuditLogRepository();
     this.runtimeStateRepo = new RuntimeStateRepository();
-    this.notifier = new TelegramNotifier();
+    this.opsSettingsRepo = options.opsSettingsRepo || new OpsSettingsRepository();
+    const telegramSettings = this.opsSettingsRepo.getTelegram();
+    this.notifier = options.notifier || new TelegramNotifier(telegramSettings);
     this.recoveryClient = new CgiRecoveryClient();
-    this.probe = new ProtocolProbe();
+    this.probe = options.protocolProbe || new ProtocolProbe(options.protocolProbeOptions);
+    this.inspectStreamCamera = options.inspectStreamCamera || inspectStreamCamera;
+    this.findCameraModelProfileByDeviceInformation =
+      options.findCameraModelProfileByDeviceInformation || findCameraModelProfileByDeviceInformation;
     this.streamDiagnosticsRunner = options.streamDiagnosticsRunner || runStreamDiagnostics;
     const ttlCandidate = Number(options.streamDiagnosticsTtlMs || process.env.OBSERVABILITY_STREAM_DIAG_TTL_MS || 30000);
     this.streamDiagnosticsTtlMs = Number.isFinite(ttlCandidate) && ttlCandidate > 0 ? ttlCandidate : 30000;
@@ -58,6 +83,15 @@ class DashboardRuntime {
     this.healthHistory = new Map();
     this.streamDiagnosticsCache = null;
     this.loadPersistedRuntimeState();
+  }
+
+  getRegisteredCameras() {
+    return this.registry.list().map((camera) => normalizeCameraSnmpConfig(camera));
+  }
+
+  getRegisteredCameraById(cameraId) {
+    const camera = this.registry.findById(cameraId);
+    return camera ? normalizeCameraSnmpConfig(camera) : null;
   }
 
   loadPersistedRuntimeState() {
@@ -73,7 +107,7 @@ class DashboardRuntime {
     const now = Date.now();
     if (now - this.lastCycleAt < this.minCycleMs) return;
     const cycleStartedAt = Date.now();
-    const cameras = this.registry.list();
+    const cameras = this.getRegisteredCameras();
     runPhase1Cycle({
       cameras,
       probe: this.probe,
@@ -90,7 +124,7 @@ class DashboardRuntime {
 
   getSnapshot(options = {}) {
     if (!options.skipCycle) this.ensureFreshCycle();
-    const registryCameras = this.registry.list();
+    const registryCameras = this.getRegisteredCameras();
     const cameras = registryCameras.map((camera) => {
       const status = this.store.getStatus(camera.id);
       const telemetry = this.store.getLatestTelemetryByCameraId(camera.id);
@@ -177,18 +211,20 @@ class DashboardRuntime {
   }
 
   listCameras() {
-    return this.registry.list();
+    return this.getRegisteredCameras();
   }
 
   upsertCamera(camera, options = {}) {
     const detectedProfile = camera.profile || null;
     const profile = camera.profileId ? findCameraModelProfile(camera.profileId) : null;
     const effectiveProfile = profile || detectedProfile;
+    const resolvedSnmp = resolveCameraSnmpConfig(camera);
+    const supportsSnmp = shouldEnableSnmp(camera.capabilities, resolvedSnmp);
     const defaultCapabilities = {
       supports_cgi: true,
       supports_rtsp_main: true,
       supports_onvif: true,
-      supports_snmp: false
+      supports_snmp: supportsSnmp
     };
     const normalized = {
       ...camera,
@@ -199,9 +235,11 @@ class DashboardRuntime {
       profile: effectiveProfile || null,
       rtspPort: camera.rtspPort || effectiveProfile?.rtspPort || 554,
       onvifPorts: camera.onvifPorts || effectiveProfile?.onvifPorts || [80, 8899],
+      snmp: supportsSnmp ? resolvedSnmp : null,
       capabilities: {
         ...(effectiveProfile?.capabilities || defaultCapabilities),
-        ...(camera.capabilities || {})
+        ...(camera.capabilities || {}),
+        supports_snmp: supportsSnmp
       },
       recovery: {
         ...(effectiveProfile?.recovery || {}),
@@ -222,12 +260,61 @@ class DashboardRuntime {
 
   getRuntimeHealth() {
     return {
-      camerasConfigured: this.registry.list().length,
-      telegramEnabled: Boolean(this.notifier.botToken && this.notifier.chatId),
+      camerasConfigured: this.getRegisteredCameras().length,
+      telegramEnabled: this.notifier.isConfigured(),
       cycleIntervalMs: this.minCycleMs,
       cycleCount: this.cycleCount,
       lastCycleDurationMs: this.lastCycleDurationMs,
       uptimeSec: Math.floor((Date.now() - this.startedAt) / 1000)
+    };
+  }
+
+  getNotificationSettings() {
+    const telegram = this.opsSettingsRepo.getTelegram();
+    const effectiveTelegram = this.notifier.resolveConfig(telegram);
+    return {
+      telegram: {
+        configured: this.notifier.isConfigured(telegram),
+        botTokenConfigured: Boolean(effectiveTelegram.botToken),
+        botTokenMasked: maskSecret(effectiveTelegram.botToken),
+        chatId: effectiveTelegram.chatId || '',
+        updatedAt: telegram.updatedAt || null
+      }
+    };
+  }
+
+  updateTelegramSettings(payload = {}, options = {}) {
+    const current = this.opsSettingsRepo.getTelegram();
+    const effectiveCurrent = this.notifier.resolveConfig(current);
+    const requestedChatId = typeof payload.chatId === 'string' ? payload.chatId.trim() : effectiveCurrent.chatId;
+    const requestedBotTokenRaw = typeof payload.botToken === 'string' ? payload.botToken.trim() : '';
+    const shouldReset = payload.reset === true;
+    const nextTelegram = shouldReset
+      ? { botToken: '', chatId: '', updatedAt: new Date().toISOString() }
+      : {
+          botToken: requestedBotTokenRaw || effectiveCurrent.botToken,
+          chatId: requestedChatId,
+          updatedAt: new Date().toISOString()
+        };
+
+    if (!shouldReset && (!nextTelegram.botToken || !nextTelegram.chatId)) {
+      return {
+        success: false,
+        error: 'telegram_bot_token_and_chat_id_required'
+      };
+    }
+
+    const saved = this.opsSettingsRepo.setTelegram(nextTelegram);
+    this.notifier.configure(saved);
+    this.logAudit('telegram_settings_update', 'telegram', {
+      actor: options.actor || 'api',
+      ip: options.ip || null,
+      configured: Boolean(saved.botToken && saved.chatId)
+    });
+
+    return {
+      success: true,
+      settings: this.getNotificationSettings()
     };
   }
 
@@ -309,7 +396,7 @@ class DashboardRuntime {
 
   getObservabilitySnapshot(options = {}) {
     if (!options.skipCycle) this.ensureFreshCycle();
-    const cameras = this.registry.list();
+    const cameras = this.getRegisteredCameras();
     const statusCounts = {
       operational: 0,
       degraded: 0,
@@ -382,44 +469,48 @@ class DashboardRuntime {
     };
   }
 
-  sendTelegramTest(payload = {}) {
-    const cameraName = payload.cameraName || '4BPM Ops Center';
-    const cameraIp = payload.cameraIp || 'n/a';
-    const message = {
-      title: 'TESTE DE ALERTA TELEGRAM',
-      text: `${cameraName} (${cameraIp}) • Canal de alerta operacional validado.`,
-      createdAt: new Date().toISOString()
-    };
-    const result = this.notifier.send(message);
+  async sendTelegramTest(payload = {}) {
+    const overrideTelegram = sanitizeTelegramOverride(payload);
+    const message = buildTelegramTestMessage(payload);
+    const result = await this.notifier.sendAndWait(message, overrideTelegram);
     this.logAudit('telegram_test', payload.cameraName || 'ops-center', {
       actor: payload.actor || 'api',
       ip: payload.ip || null,
-      telegramEnabled: Boolean(this.notifier.botToken && this.notifier.chatId)
+      telegramEnabled: this.notifier.isConfigured(overrideTelegram),
+      success: Boolean(result?.success)
     });
     return {
       success: Boolean(result?.success),
       sentAt: message.createdAt,
-      telegramEnabled: Boolean(this.notifier.botToken && this.notifier.chatId)
+      telegramEnabled: this.notifier.isConfigured(overrideTelegram),
+      error: result?.error || null,
+      settings: this.getNotificationSettings()
     };
   }
 
   testCameraConnectivity(payload) {
+    const resolvedSnmp = resolveCameraSnmpConfig(payload);
+    const supportsSnmp = shouldEnableSnmp(payload.capabilities, resolvedSnmp);
     const candidate = {
       id: payload.id || `temp-${Date.now()}`,
       name: payload.name || 'camera-temp',
       ip: payload.ip,
+      login: payload.login || '',
+      password: payload.password || '',
       rtspPort: payload.rtspPort || 554,
       onvifPorts: payload.onvifPorts || [80, 8899],
-      capabilities: payload.capabilities || {
+      snmp: supportsSnmp ? resolvedSnmp : null,
+      capabilities: {
         supports_cgi: true,
         supports_rtsp_main: true,
         supports_onvif: true,
-        supports_snmp: false
+        ...(payload.capabilities || {}),
+        supports_snmp: supportsSnmp
       }
     };
     const sample = this.probe.testConnectivity(candidate, { includeFallback: false });
     const inspection = sample.onvif
-      ? inspectStreamCamera({
+      ? this.inspectStreamCamera({
           cameraIp: candidate.ip,
           cameraLogin: candidate.login,
           cameraPassword: candidate.password,
@@ -427,7 +518,7 @@ class DashboardRuntime {
         })
       : null;
     const detectedProfile = inspection?.ok
-      ? findCameraModelProfileByDeviceInformation(inspection.deviceInformation, {
+      ? this.findCameraModelProfileByDeviceInformation(inspection.deviceInformation, {
           ip: candidate.ip,
           rtspPort: candidate.rtspPort,
           onvifPorts: candidate.onvifPorts,
@@ -442,7 +533,13 @@ class DashboardRuntime {
       protocols: {
         rtsp: sample.rtsp,
         onvif: sample.onvif,
-        snmp: sample.snmp
+        snmp: sample.snmp,
+        snmpConfigured: Boolean(sample.snmpConfigured)
+      },
+      snmp: {
+        configured: Boolean(sample.snmpConfigured),
+        port: sample.snmpPort || candidate.snmp?.port || null,
+        error: sample.snmpError || null
       },
       fallbackUsed: sample.fallbackUsed,
       inspection: inspection
@@ -472,7 +569,7 @@ class DashboardRuntime {
   }
 
   manualReboot(cameraId, options = {}) {
-    const camera = this.registry.findById(cameraId);
+    const camera = this.getRegisteredCameraById(cameraId);
     if (!camera) {
       return { success: false, error: 'camera_not_found' };
     }
@@ -523,7 +620,7 @@ class DashboardRuntime {
         enabled
       });
     }
-    return updated;
+    return updated ? normalizeCameraSnmpConfig(updated) : updated;
   }
 
   evaluateConnectivityForSave(payload) {
@@ -548,6 +645,7 @@ class DashboardRuntime {
     return {
       generatedAt: new Date().toISOString(),
       cameras: this.registry.list(),
+      settings: this.opsSettingsRepo.read(),
       runtime: this.store.exportState(),
       audit: this.auditLog.listRecent(500),
       observability: this.getObservabilitySnapshot({ skipCycle: true })
@@ -556,6 +654,7 @@ class DashboardRuntime {
 
   restoreRuntimeBackup(payload) {
     const cameras = Array.isArray(payload?.cameras) ? payload.cameras : null;
+    const settings = payload?.settings && typeof payload.settings === 'object' ? payload.settings : null;
     const runtime = payload?.runtime && typeof payload.runtime === 'object' ? payload.runtime : null;
     const audit = Array.isArray(payload?.audit) ? payload.audit : null;
     if (!cameras || !runtime || !audit) {
@@ -563,12 +662,30 @@ class DashboardRuntime {
     }
 
     this.registry.writeAll(cameras);
+    if (settings) {
+      this.opsSettingsRepo.write(settings);
+      this.notifier.configure(this.opsSettingsRepo.getTelegram());
+    }
     this.store.importState(runtime);
     this.runtimeStateRepo.write(this.store.exportState());
     this.auditLog.writeAll(audit);
     this.logAudit('runtime_restore', 'ops-backup', { actor: 'api' });
     return { success: true };
   }
+}
+
+function maskSecret(secret, visibleTail = 6) {
+  const value = String(secret || '').trim();
+  if (!value) return '';
+  if (value.length <= visibleTail) return '*'.repeat(value.length);
+  return `${'*'.repeat(Math.max(value.length - visibleTail, 4))}${value.slice(-visibleTail)}`;
+}
+
+function sanitizeTelegramOverride(payload = {}) {
+  const botToken = typeof payload.botToken === 'string' ? payload.botToken.trim() : '';
+  const chatId = typeof payload.chatId === 'string' ? payload.chatId.trim() : '';
+  if (!botToken && !chatId) return null;
+  return { botToken, chatId };
 }
 
 module.exports = { DashboardRuntime };

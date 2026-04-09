@@ -10,6 +10,7 @@ let dashboardData = {
 let runtimeHealth = null;
 let auditEvents = [];
 let observability = null;
+let notificationSettings = null;
 
 let activeFilter = 'all';
 let activeSearch = '';
@@ -18,7 +19,43 @@ let lastConnectivityResult = {
   tested: false,
   icmpOk: false,
   protocols: { rtsp: false, onvif: false, snmp: false },
-  detectedProfile: null
+  detectedProfile: null,
+  snmpConfigured: false
+};
+const viewCatalog = {
+  dashboard: {
+    title: 'Centro de Operações de Câmeras',
+    subtitle: 'Visão operacional em tempo real'
+  },
+  cameras: {
+    title: 'Parque de Câmeras',
+    subtitle: 'Inventário operacional, busca e ações do registro local'
+  },
+  incidents: {
+    title: 'Incidentes Operacionais',
+    subtitle: 'Alertas ativos, criticidade e linha do tempo de ocorrência'
+  },
+  watchdog: {
+    title: 'Watchdog e Recuperação',
+    subtitle: 'Histórico de ações automáticas e saúde do ciclo de monitoramento'
+  },
+  events: {
+    title: 'Eventos e Auditoria',
+    subtitle: 'Leitura rápida de eventos recentes e trilha operacional'
+  },
+  settings: {
+    title: 'Configurações Operacionais',
+    subtitle: 'Telegram, cadastro de câmeras e testes operacionais'
+  }
+};
+let currentView = 'dashboard';
+const sidebarPreferenceKey = 'ops_side_nav_collapsed';
+let sidebarCollapsed = false;
+let mobileSidebarOpen = false;
+let telegramSettingsDirty = false;
+let telegramSettingsFeedback = {
+  type: 'empty',
+  message: 'Preencha o token do bot e o chat ID para habilitar o canal de alertas.'
 };
 
 function severityRank(status, watchdog) {
@@ -130,10 +167,10 @@ function renderCameraGrid() {
         <div class="card-footer">
           <p class="event-mini">${camera.lastEvent}</p>
           <div class="btn-row">
-            <button class="btn btn-ghost" data-action="details" data-camera-id="${camera.id}">Detalhes</button>
-            <button class="btn btn-ghost" data-action="manual-reboot" data-camera-id="${camera.id}">Ação manual</button>
-            <button class="btn btn-ghost" data-action="toggle-maintenance" data-camera-id="${camera.id}">Manutenção</button>
-            <button class="btn btn-ghost" data-action="delete-camera" data-camera-id="${camera.id}">Remover</button>
+            <button class="btn btn-shell btn-card" data-action="details" data-camera-id="${camera.id}">Detalhes</button>
+            <button class="btn btn-shell btn-card" data-action="manual-reboot" data-camera-id="${camera.id}">Ação manual</button>
+            <button class="btn btn-shell btn-card" data-action="toggle-maintenance" data-camera-id="${camera.id}">Manutenção</button>
+            <button class="btn btn-shell btn-card" data-action="delete-camera" data-camera-id="${camera.id}">Remover</button>
           </div>
         </div>
       </article>
@@ -236,6 +273,174 @@ function renderObservability() {
   ].join('');
 }
 
+function normalizeView(value) {
+  const sanitized = String(value || '')
+    .replace(/^https?:\/\/[^/]+/i, '')
+    .replace(/^#\/?/, '')
+    .replace(/^\//, '')
+    .split(/[?#]/)[0]
+    .trim()
+    .toLowerCase();
+  return Object.hasOwn(viewCatalog, sanitized) ? sanitized : 'dashboard';
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatSnmpFailure(snmpPayload, snmpConfigured, snmpOk) {
+  if (!snmpConfigured) return 'SNMP global não configurado no backend.';
+  if (snmpOk) return '';
+
+  const error = String(snmpPayload?.error || '').trim();
+  if (!error) return 'A câmera recusou a leitura SNMP.';
+  if (error === 'Unknown User Name') return 'Usuário SNMPv3 não encontrado na câmera.';
+  if (error === 'Wrong Digest (incorrect password, community or key)') return 'Autenticação SNMPv3 rejeitada pela câmera.';
+  return error;
+}
+
+function getRawViewCandidate(value) {
+  return String(value || '')
+    .replace(/^https?:\/\/[^/]+/i, '')
+    .replace(/^#\/?/, '')
+    .replace(/^\//, '')
+    .split(/[?#]/)[0]
+    .trim()
+    .toLowerCase();
+}
+
+function getViewFromLocation() {
+  const pathCandidate = getRawViewCandidate(window.location.pathname);
+  if (Object.hasOwn(viewCatalog, pathCandidate)) return pathCandidate;
+
+  const hashCandidate = getRawViewCandidate(window.location.hash);
+  if (Object.hasOwn(viewCatalog, hashCandidate)) return hashCandidate;
+
+  return 'dashboard';
+}
+
+function syncViewFromLocation() {
+  currentView = getViewFromLocation();
+  document.body.dataset.view = currentView;
+  renderNavigationState();
+  renderViewHeader();
+  renderViewPanels();
+}
+
+function openView(view, options = {}) {
+  const nextView = normalizeView(view);
+  const nextPath = nextView === 'dashboard' ? '/dashboard' : `/${nextView}`;
+  if (!options.replace && window.location.pathname === nextPath) {
+    syncViewFromLocation();
+    closeSidebar();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  const historyMethod = options.replace ? 'replaceState' : 'pushState';
+  window.history[historyMethod](null, '', nextPath);
+  syncViewFromLocation();
+  closeSidebar();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderNavigationState() {
+  document.querySelectorAll('.nav-item[data-view]').forEach((item) => {
+    const isActive = item.dataset.view === currentView;
+    item.classList.toggle('active', isActive);
+    if (isActive) {
+      item.setAttribute('aria-current', 'page');
+    } else {
+      item.removeAttribute('aria-current');
+    }
+  });
+}
+
+function renderViewHeader() {
+  const view = viewCatalog[currentView] || viewCatalog.dashboard;
+  const title = document.getElementById('view-title');
+  const subtitle = document.getElementById('view-subtitle');
+  if (title) title.textContent = view.title;
+  if (subtitle) subtitle.textContent = view.subtitle;
+  document.title = `4BPM Ops Center | ${view.title}`;
+}
+
+function renderViewPanels() {
+  document.querySelectorAll('[data-nav-views]').forEach((element) => {
+    const views = String(element.dataset.navViews || '')
+      .split(/\s+/)
+      .filter(Boolean);
+    element.classList.toggle('is-hidden', !views.includes(currentView));
+  });
+}
+
+function isMobileViewport() {
+  return window.matchMedia('(max-width: 960px)').matches;
+}
+
+function syncSidebarToggleLabels(expanded) {
+  document.querySelectorAll('[data-ui-action="toggle-side-nav"]').forEach((button) => {
+    button.setAttribute('aria-expanded', String(expanded));
+    button.setAttribute('aria-label', expanded ? 'Recolher menu lateral' : 'Abrir menu lateral');
+  });
+}
+
+function applySidebarState() {
+  const mobile = isMobileViewport();
+  document.body.classList.toggle('nav-collapsed', !mobile && sidebarCollapsed);
+  document.body.classList.toggle('nav-open', mobile && mobileSidebarOpen);
+  syncSidebarToggleLabels(mobile ? mobileSidebarOpen : !sidebarCollapsed);
+
+  const sidebar = document.getElementById('primary-sidebar');
+  if (sidebar) {
+    sidebar.setAttribute('aria-hidden', mobile ? String(!mobileSidebarOpen) : 'false');
+  }
+
+  const scrim = document.getElementById('nav-scrim');
+  if (scrim) {
+    const hidden = !(mobile && mobileSidebarOpen);
+    scrim.classList.toggle('hidden', hidden);
+    scrim.setAttribute('aria-hidden', String(hidden));
+  }
+}
+
+function closeSidebar() {
+  if (!mobileSidebarOpen) return;
+  mobileSidebarOpen = false;
+  applySidebarState();
+}
+
+function toggleSidebar() {
+  if (isMobileViewport()) {
+    mobileSidebarOpen = !mobileSidebarOpen;
+  } else {
+    sidebarCollapsed = !sidebarCollapsed;
+    window.localStorage.setItem(sidebarPreferenceKey, String(sidebarCollapsed));
+  }
+
+  applySidebarState();
+}
+
+function hydrateSidebarPreference() {
+  sidebarCollapsed = window.localStorage.getItem(sidebarPreferenceKey) === 'true';
+  if (!isMobileViewport()) {
+    mobileSidebarOpen = false;
+  }
+  applySidebarState();
+}
+
+function handleViewportChange() {
+  if (!isMobileViewport()) {
+    mobileSidebarOpen = false;
+  }
+  applySidebarState();
+}
+
 function getOpsToken() {
   return window.localStorage.getItem('ops_api_token') || '';
 }
@@ -297,6 +502,12 @@ async function refreshAuditEvents() {
   auditEvents = payload.events || [];
 }
 
+async function refreshNotificationSettings() {
+  const response = await fetch('/api/settings/notifications', { cache: 'no-store' });
+  if (!response.ok) throw new Error(`notification_settings_api_failed:${response.status}`);
+  notificationSettings = await response.json();
+}
+
 async function refreshObservability() {
   const response = await fetch('/api/observability', { cache: 'no-store' });
   if (!response.ok) throw new Error(`observability_api_failed:${response.status}`);
@@ -311,12 +522,108 @@ async function refreshRegistry() {
 }
 
 function renderRuntimeHealth() {
-  const chip = document.getElementById('runtime-health-chip');
-  if (!chip || !runtimeHealth) return;
-  const telegramLabel = runtimeHealth.telegramEnabled ? 'Telegram ON' : 'Telegram OFF';
-  const authLabel = runtimeHealth.opsAuthEnabled ? 'Auth ON' : 'Auth OFF';
-  chip.textContent = `Runtime: ${runtimeHealth.camerasConfigured} cams • ${telegramLabel} • ${authLabel}`;
-  chip.classList.toggle('chip-alert', !runtimeHealth.telegramEnabled);
+  if (!runtimeHealth) return;
+  document.querySelectorAll('[data-runtime-health-target]').forEach((element) => {
+    element.textContent = `Runtime: ${runtimeHealth.camerasConfigured} cams • ciclo ${runtimeHealth.cycleCount} • ${runtimeHealth.lastCycleDurationMs}ms`;
+  });
+
+  const actionSummary = document.getElementById('ops-action-summary');
+  if (actionSummary) {
+    actionSummary.textContent = runtimeHealth.opsAuthEnabled
+      ? 'Operações protegidas por token local.'
+      : 'Operações locais liberadas no ambiente atual.';
+  }
+}
+
+function getDefaultTelegramFeedback(telegram) {
+  if (telegram?.configured) {
+    return 'Canal Telegram configurado. Você pode testar o envio ou atualizar o token e o chat ID.';
+  }
+  return 'Preencha o token do bot e o chat ID para habilitar o canal de alertas.';
+}
+
+function renderTelegramSettingsFeedback() {
+  const feedback = document.getElementById('telegram-settings-feedback');
+  if (!feedback) return;
+  feedback.className = `settings-feedback ${telegramSettingsFeedback.type}`;
+  feedback.textContent = telegramSettingsFeedback.message;
+}
+
+function setTelegramSettingsFeedback(message, type = 'empty') {
+  telegramSettingsFeedback = { message, type };
+  renderTelegramSettingsFeedback();
+}
+
+function formatTelegramConfigHint(telegram) {
+  if (!telegram?.botTokenConfigured && !telegram?.chatId) {
+    return 'Nenhum token salvo no momento.';
+  }
+
+  const maskedToken = telegram.botTokenMasked ? `Token salvo: ${telegram.botTokenMasked}` : 'Token ainda não salvo.';
+  const chatId = telegram.chatId ? `Chat ID: ${telegram.chatId}` : 'Chat ID ainda não salvo.';
+  return `${maskedToken} • ${chatId} • deixe o token em branco para manter o atual.`;
+}
+
+function formatTelegramSummary(telegram) {
+  if (!telegram?.configured) {
+    return 'Canal Telegram não configurado.';
+  }
+
+  return `Canal pronto para alertas operacionais no chat ${telegram.chatId}.`;
+}
+
+function renderNotificationSettings() {
+  const telegram = notificationSettings?.telegram || null;
+  const summary = document.getElementById('telegram-summary');
+  if (summary) {
+    summary.textContent = formatTelegramSummary(telegram);
+  }
+
+  const hint = document.getElementById('telegram-token-hint');
+  if (hint) {
+    hint.textContent = formatTelegramConfigHint(telegram);
+  }
+
+  const form = document.getElementById('telegram-settings-form');
+  if (form && !telegramSettingsDirty) {
+    form.elements.chatId.value = telegram?.chatId || '';
+    form.elements.botToken.value = '';
+  }
+
+  if (telegramSettingsFeedback.type === 'empty' && !telegramSettingsDirty) {
+    telegramSettingsFeedback = {
+      type: 'empty',
+      message: getDefaultTelegramFeedback(telegram)
+    };
+  }
+
+  renderTelegramSettingsFeedback();
+}
+
+function collectTelegramSettingsPayload() {
+  const form = document.getElementById('telegram-settings-form');
+  if (!form) return { botToken: '', chatId: '' };
+
+  return {
+    botToken: form.elements.botToken.value.trim(),
+    chatId: form.elements.chatId.value.trim()
+  };
+}
+
+function formatTelegramApiError(error) {
+  const value = String(error || '').trim();
+  if (!value) return 'Falha ao operar a configuração do Telegram.';
+  if (value === 'unauthorized') return 'Operação protegida. Informe um token operacional válido para salvar ou testar o Telegram.';
+  if (value === 'telegram_bot_token_and_chat_id_required') return 'Informe o bot token e o chat ID antes de salvar.';
+  if (value === 'telegram_not_configured') return 'Cadastre o bot token e o chat ID antes de testar.';
+  if (/bot was blocked by the user/i.test(value)) return 'O bot foi bloqueado pelo chat configurado.';
+  if (/chat not found/i.test(value)) return 'Chat ID inválido ou inacessível para este bot.';
+  if (/unauthorized/i.test(value)) return 'Bot token inválido ou revogado.';
+  if (/telegram_request_timeout/i.test(value)) return 'Tempo esgotado ao tentar enviar a mensagem para o Telegram.';
+  if (value.startsWith('telegram_settings_failed:')) return 'Não foi possível salvar a configuração do Telegram.';
+  if (value.startsWith('telegram_test_failed:')) return 'Não foi possível enviar o teste do Telegram.';
+  if (value.startsWith('notification_settings_api_failed:')) return 'Não foi possível carregar as configurações do Telegram.';
+  return value;
 }
 
 async function triggerManualReboot(cameraId) {
@@ -355,18 +662,43 @@ async function removeCamera(cameraId) {
   renderAll();
 }
 
-async function triggerTelegramTest() {
+async function saveTelegramSettings() {
+  const response = await fetch('/api/settings/notifications/telegram', {
+    method: 'POST',
+    headers: withOpsAuth({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(collectTelegramSettingsPayload())
+  });
+
+  const payload = await response.json();
+  if (!response.ok || payload.success === false) {
+    throw new Error(payload.error || `telegram_settings_failed:${response.status}`);
+  }
+
+  notificationSettings = payload.settings || notificationSettings;
+  telegramSettingsDirty = false;
+  await refreshRuntimeHealth();
+  renderRuntimeHealth();
+  renderNotificationSettings();
+  setTelegramSettingsFeedback('Configuração do Telegram salva com sucesso.', 'success');
+}
+
+async function testTelegramSettings() {
   const response = await fetch('/api/alerts/telegram/test', {
     method: 'POST',
     headers: withOpsAuth({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({})
+    body: JSON.stringify(collectTelegramSettingsPayload())
   });
-  if (!response.ok) throw new Error(`telegram_test_failed:${response.status}`);
+
   const payload = await response.json();
-  const chip = document.getElementById('runtime-health-chip');
-  if (chip && payload.success) {
-    chip.textContent = `Runtime: alerta de teste enviado às ${payload.sentAt.slice(11, 19)}`;
+  if (!response.ok || payload.success === false) {
+    throw new Error(payload.error || `telegram_test_failed:${response.status}`);
   }
+
+  notificationSettings = payload.settings || notificationSettings;
+  await refreshRuntimeHealth();
+  renderRuntimeHealth();
+  renderNotificationSettings();
+  setTelegramSettingsFeedback('Mensagem de teste enviada com sucesso para o Telegram.', 'success');
 }
 
 function openCameraModal(camera) {
@@ -386,7 +718,8 @@ function openCameraModal(camera) {
     tested: false,
     icmpOk: false,
     protocols: { rtsp: false, onvif: false, snmp: false },
-    detectedProfile: null
+    detectedProfile: null,
+    snmpConfigured: false
   };
 
   if (camera) {
@@ -416,8 +749,7 @@ function buildCameraPayloadFromForm(form, options = {}) {
   const fallbackCapabilities = {
     supports_cgi: true,
     supports_rtsp_main: testing ? true : Boolean(lastConnectivityResult.protocols.rtsp),
-    supports_onvif: testing ? true : Boolean(lastConnectivityResult.protocols.onvif),
-    supports_snmp: testing ? false : Boolean(lastConnectivityResult.protocols.snmp)
+    supports_onvif: testing ? true : Boolean(lastConnectivityResult.protocols.onvif)
   };
 
   return {
@@ -452,14 +784,17 @@ function renderConnectivityResult(payload) {
   const icmp = payload.icmp?.ok ? 'OK' : 'FALHA';
   const rtsp = payload.protocols?.rtsp ? 'OK' : 'FALHA';
   const onvif = payload.protocols?.onvif ? 'OK' : 'FALHA';
-  const snmp = payload.protocols?.snmp ? 'OK' : 'FALHA';
+  const snmpConfigured = Boolean(payload.snmp?.configured ?? payload.protocols?.snmpConfigured);
+  const snmp = !snmpConfigured ? 'N/A' : payload.protocols?.snmp ? 'OK' : 'FALHA';
+  const snmpDetail = formatSnmpFailure(payload.snmp, snmpConfigured, Boolean(payload.protocols?.snmp));
   const latency = payload.icmp?.latencyMs ? `${payload.icmp.latencyMs}ms` : '--';
   const detectedProfile = payload.detectedProfile || null;
   box.innerHTML = `
     <div class="connectivity-line"><span>ICMP</span><span class="${payload.icmp?.ok ? 'conn-ok' : 'conn-fail'}">${icmp} (${latency})</span></div>
     <div class="connectivity-line"><span>RTSP</span><span class="${payload.protocols?.rtsp ? 'conn-ok' : 'conn-fail'}">${rtsp}</span></div>
     <div class="connectivity-line"><span>ONVIF</span><span class="${payload.protocols?.onvif ? 'conn-ok' : 'conn-fail'}">${onvif}</span></div>
-    <div class="connectivity-line"><span>SNMP</span><span class="${payload.protocols?.snmp ? 'conn-ok' : 'conn-fail'}">${snmp}</span></div>
+    <div class="connectivity-line"><span>SNMP</span><span class="${!snmpConfigured ? 'conn-warn' : payload.protocols?.snmp ? 'conn-ok' : 'conn-fail'}">${snmp}</span></div>
+    ${snmpDetail ? `<div class="connectivity-line"><span>Detalhe SNMP</span><span class="${snmpConfigured ? 'conn-warn' : 'conn-warn'}">${escapeHtml(snmpDetail)}</span></div>` : ''}
     <div class="connectivity-line"><span>Perfil detectado</span><span class="${detectedProfile ? 'conn-ok' : 'conn-warn'}">${formatDetectedProfile(detectedProfile)}</span></div>
   `;
   lastConnectivityResult = {
@@ -470,7 +805,8 @@ function renderConnectivityResult(payload) {
       onvif: Boolean(payload.protocols?.onvif),
       snmp: Boolean(payload.protocols?.snmp)
     },
-    detectedProfile
+    detectedProfile,
+    snmpConfigured
   };
   applyDetectedProfileToForm(detectedProfile);
 }
@@ -544,6 +880,17 @@ async function saveCameraFromForm(event) {
 }
 
 function bindInteractions() {
+  document.querySelectorAll('[data-ui-action="toggle-side-nav"]').forEach((button) => {
+    button.addEventListener('click', toggleSidebar);
+  });
+  document.getElementById('nav-scrim').addEventListener('click', closeSidebar);
+  document.querySelectorAll('.nav-item[data-view]').forEach((item) => {
+    item.addEventListener('click', (event) => {
+      event.preventDefault();
+      openView(item.dataset.view || 'dashboard');
+    });
+  });
+
   document.querySelectorAll('.filter').forEach((button) => {
     button.addEventListener('click', () => {
       activeFilter = button.dataset.filter || 'all';
@@ -556,33 +903,60 @@ function bindInteractions() {
     activeSearch = event.target.value.trim();
     renderCameraGrid();
   });
-  document.getElementById('set-ops-token').addEventListener('click', () => {
-    const current = getOpsToken();
-    const next = window.prompt('Informe OPS_API_TOKEN (deixe vazio para remover):', current);
-    if (next === null) return;
-    const trimmed = next.trim();
-    if (!trimmed) {
-      window.localStorage.removeItem('ops_api_token');
-    } else {
-      window.localStorage.setItem('ops_api_token', trimmed);
-    }
-  });
-  document.getElementById('test-telegram-alert').addEventListener('click', async (event) => {
-    const button = event.currentTarget;
-    if (!(button instanceof HTMLButtonElement)) return;
-    try {
-      button.setAttribute('disabled', 'disabled');
-      await triggerTelegramTest();
-      await refreshRuntimeHealth();
-      renderRuntimeHealth();
-    } catch (error) {
-      console.error(error);
-    } finally {
-      button.removeAttribute('disabled');
-    }
-  });
 
-  document.getElementById('open-camera-modal').addEventListener('click', () => openCameraModal(null));
+  const telegramForm = document.getElementById('telegram-settings-form');
+  if (telegramForm) {
+    telegramForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const saveButton = document.getElementById('save-telegram-settings');
+      if (saveButton instanceof HTMLButtonElement) {
+        saveButton.setAttribute('disabled', 'disabled');
+      }
+
+      try {
+        await saveTelegramSettings();
+      } catch (error) {
+        console.error(error);
+        setTelegramSettingsFeedback(formatTelegramApiError(error.message || error), 'error');
+      } finally {
+        if (saveButton instanceof HTMLButtonElement) {
+          saveButton.removeAttribute('disabled');
+        }
+      }
+    });
+
+    telegramForm.addEventListener('input', () => {
+      telegramSettingsDirty = true;
+      setTelegramSettingsFeedback(
+        'Alterações pendentes. Salve para persistir ou use o teste para validar o canal antes de operar.',
+        'empty'
+      );
+    });
+  }
+
+  const telegramTestButton = document.getElementById('test-telegram-settings');
+  if (telegramTestButton) {
+    telegramTestButton.addEventListener('click', async () => {
+      if (!(telegramTestButton instanceof HTMLButtonElement)) return;
+      telegramTestButton.setAttribute('disabled', 'disabled');
+      try {
+        await testTelegramSettings();
+      } catch (error) {
+        console.error(error);
+        setTelegramSettingsFeedback(formatTelegramApiError(error.message || error), 'error');
+      } finally {
+        telegramTestButton.removeAttribute('disabled');
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-ui-action="open-camera-modal"]').forEach((button) => {
+    button.addEventListener('click', () => openCameraModal(null));
+  });
+  window.addEventListener('hashchange', syncViewFromLocation);
+  window.addEventListener('popstate', syncViewFromLocation);
+  window.addEventListener('resize', handleViewportChange);
+
   document.getElementById('close-camera-modal').addEventListener('click', closeCameraModal);
   document.getElementById('camera-modal-backdrop').addEventListener('click', (event) => {
     if (event.target.id === 'camera-modal-backdrop') closeCameraModal();
@@ -663,6 +1037,7 @@ function bindInteractions() {
 
 function renderAll() {
   renderRuntimeHealth();
+  renderNotificationSettings();
   renderKpis();
   renderIncidents();
   renderEvents();
@@ -675,11 +1050,15 @@ function renderAll() {
 
 async function init() {
   bindInteractions();
+  hydrateSidebarPreference();
+  openView(getViewFromLocation(), { replace: true });
+  syncViewFromLocation();
   updateFilterButtons();
 
   try {
     await refreshRegistry();
     await refreshRuntimeHealth();
+    await refreshNotificationSettings();
     await refreshAuditEvents();
     await refreshObservability();
     await refreshFromApi();
@@ -692,6 +1071,7 @@ async function init() {
     try {
       await refreshRegistry();
       await refreshRuntimeHealth();
+      await refreshNotificationSettings();
       await refreshAuditEvents();
       await refreshObservability();
       await refreshFromApi();

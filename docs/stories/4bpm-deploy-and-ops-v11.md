@@ -22,6 +22,9 @@ para operar o ambiente com confiabilidade, simplicidade e rastreabilidade.
 - [x] Implementar endpoint `POST /api/alerts/telegram/test`.
 - [x] Integrar botao de teste Telegram no frontend.
 - [x] Exibir estado de runtime (cameras + telegram on/off) no cabecalho.
+- [x] Persistir configuracao de bot token + chat ID do Telegram pela tela de Configuracoes.
+- [x] Permitir teste do Telegram a partir da configuracao salva ou digitada no formulario.
+- [x] Padronizar mensagens operacionais do Telegram por tipo de incidente/erro do watchdog.
 - [x] Documentar operacao em runbook.
 - [x] Atualizar `.env.example` com variaveis 4BPM.
 
@@ -33,11 +36,16 @@ GPT-5 Codex
 - `npm run lint`
 - `npm run typecheck`
 - `npm run test:watchdog`
+- `npm run test:ops-security`
+- `npm run test:dashboard-smoke`
+- `npm run test:dashboard-navigation`
 - `npm test`
 
 ### Completion Notes
 - Deploy local containerizado habilitado via Docker/Compose.
 - Endpoint de validacao Telegram adicionado e exposto na UI.
+- Configuracao operacional do Telegram agora pode ser salva em `.aios/ops-settings.json` pela tela de Configuracoes.
+- Alertas enviados ao Telegram passaram a usar mensagens padronizadas por incidente e motivo operacional.
 - Runbook operacional criado para NOC 4BPM.
 
 ### File List
@@ -46,13 +54,20 @@ GPT-5 Codex
 - `docker-compose.yml`
 - `.env.example`
 - `packages/camera-watchdog/src/runtime/dashboardRuntime.js`
+- `packages/camera-watchdog/src/notifiers/telegramMessageFormatter.js`
+- `packages/camera-watchdog/src/registry/opsSettingsRepository.js`
 - `packages/camera-dashboard/server.js`
 - `packages/camera-dashboard/web/index.html`
 - `packages/camera-dashboard/web/styles.css`
 - `packages/camera-dashboard/web/app.js`
+- `tests/dashboard-navigation.test.js`
+- `tests/dashboard-smoke.test.js`
+- `tests/ops-security-api.test.js`
+- `tests/watchdog-phase1.test.js`
 - `docs/runbooks/4bpm-ops-center-runbook.md`
 - `docs/stories/4bpm-deploy-and-ops-v11.md`
 
 ### Change Log
 - 2026-04-08: Implementado pacote deploy + endpoint teste Telegram + integracao UI + runbook.
 - 2026-04-08: Promovida para Done apos fechamento da fila de review e consolidacao dos docs canônicos.
+- 2026-04-08: Adicionada configuracao persistente do Telegram na tela de Configuracoes e mensagens operacionais padronizadas para os alertas.

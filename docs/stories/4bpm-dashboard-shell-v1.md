@@ -27,6 +27,12 @@ Implementar a primeira tela web real do centro de operacoes com foco em:
 - [x] Popular dashboard com dados operacionais de exemplo.
 - [x] Criar servidor local de preview.
 - [x] Expor script de execucao no package.json.
+- [x] Corrigir navegacao clicavel do menu lateral com views operacionais.
+- [x] Refinar responsividade para breakpoints intermediarios e evitar overflow dos cards.
+- [x] Padronizar botoes de acoes rapidas, cards e cabecalho.
+- [x] Adicionar menu lateral recolhivel no desktop e drawer no mobile.
+- [x] Simplificar a barra de acoes para manter apenas o cadastro de camera.
+- [x] Adicionar formulario de Telegram na view de Configuracoes com salvar e testar.
 - [x] Atualizar inventario de arquivos.
 
 ## Skills Aplicadas
@@ -42,4 +48,6 @@ Implementar a primeira tela web real do centro de operacoes com foco em:
 - `packages/camera-dashboard/web/index.html`
 - `packages/camera-dashboard/web/styles.css`
 - `packages/camera-dashboard/web/app.js`
+- `tests/dashboard-navigation.test.js`
+- `tests/dashboard-smoke.test.js`
 - `docs/stories/4bpm-dashboard-shell-v1.md`

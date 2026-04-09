@@ -31,6 +31,7 @@ Implementar a base operacional da Fase 1 para watchdog de cameras IP Intelbras n
 - [x] Criar orquestrador de ciclo Fase 1.
 - [x] Expor comando CLI para execucao manual do ciclo.
 - [x] Criar testes automatizados de comportamento critico.
+- [x] Refinar elegibilidade do auto reboot para bloquear recovery com protocolos ainda ativos, sem credenciais ou sem endpoint CGI.
 - [x] Atualizar inventario de arquivos da story.
 
 ## Skills Aplicadas

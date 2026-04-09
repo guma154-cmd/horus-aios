@@ -9,8 +9,17 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
 - Variaveis opcionais para Telegram:
   - `TELEGRAM_BOT_TOKEN`
   - `TELEGRAM_CHAT_ID`
+  - essas variaveis podem ser usadas como bootstrap inicial; depois o NOC pode salvar o bot token e o chat ID pela tela `Configuracoes`
 - Variavel opcional para proteger operacoes criticas de escrita:
   - `OPS_API_TOKEN`
+- Variaveis opcionais para SNMPv3 padrao das cameras:
+  - `CAMERA_SNMP_USERNAME`
+  - `CAMERA_SNMP_AUTH_PROTOCOL`
+  - `CAMERA_SNMP_AUTH_PASSWORD`
+  - `CAMERA_SNMP_PRIV_PROTOCOL`
+  - `CAMERA_SNMP_PRIV_PASSWORD`
+  - `CAMERA_SNMP_PORT`
+  - `CAMERA_SNMP_TRAP_PORT`
 
 ## 3. Subida do servico
 1. Build + start:
@@ -64,10 +73,14 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    ```bash
    curl -X POST http://localhost:4174/api/alerts/telegram/test -H "Content-Type: application/json" -H "x-ops-token: $OPS_API_TOKEN" -d "{}"
    ```
+   - a UI permite salvar o `Bot Token` e o `Chat ID` em `Configuracoes`
+   - o endpoint `GET /api/settings/notifications` mostra o estado atual do canal
+   - o endpoint `POST /api/settings/notifications/telegram` persiste a configuracao operacional do Telegram
 3. Teste de conectividade de camera:
    ```bash
    curl -X POST http://localhost:4174/api/cameras/test-connectivity -H "Content-Type: application/json" -d '{"ip":"192.168.1.10","name":"Cam Teste","rtspPort":554,"onvifPorts":[80,8899],"capabilities":{"supports_rtsp_main":true,"supports_onvif":true}}'
    ```
+   - quando `CAMERA_SNMP_*` estiver configurado, o mesmo teste tambem valida SNMPv3 (`SHA` + `AES`) no `UDP/161`
 4. Validacao ONVIF em camera real:
    - o modal de cadastro nao pede mais `ID` nem selecao manual de perfil
    - o botao `Testar conexao` detecta modelo/perfil a partir da propria camera quando o ONVIF responde
@@ -75,6 +88,18 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    - se a camera exigir senha, o backend deve validar o canal ONVIF com autenticao Digest no endpoint de device service
    - se ICMP e RTSP responderem, mas ONVIF nao, verificar URL do endpoint, portas configuradas, credenciais e o retorno de `GetCapabilities`/`GetProfiles`
    - se o RTSP nao abrir, validar a `streamingUri` com `GetStreamUri` e depois usar `ffprobe`/`ffplay`
+5. Validacao SNMP em camera real:
+   - configurar `CAMERA_SNMP_*` com usuario, auth (`SHA`) e priv (`AES`) da camera
+   - o modal de conectividade passa a marcar `SNMP=OK` apenas quando a leitura autenticada de `sysDescr.0` responde
+   - se `SNMP` aparecer como `N/A`, falta configuracao SNMP no ambiente ou no cadastro da camera
+
+### 4.1 Padrao de mensagens Telegram
+- Alertas operacionais enviados ao Telegram seguem cabecalhos padronizados:
+  - `4BPM OPS | ALERTA OPERACIONAL`
+  - `4BPM OPS | SERVICO RESTABELECIDO`
+  - `4BPM OPS | TESTE DE TELEGRAM`
+- Cada mensagem inclui camera, IP, evento, severidade, origem, horario e detalhe do watchdog quando houver bloqueio, falha ou recuperacao automatica.
+- Motivos padronizados cobrem pelo menos: camera offline confirmada, servico normalizado, cooldown ativo, limite de auto reboot atingido, alerta sem acao automatica e falha no comando CGI.
 
 ## 5. Operacao diaria (NOC)
 - Prioridade 1: cameras `critical` (offline)
@@ -93,6 +118,18 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
    - ativar manutencao da camera
    - remover da operacao ativa (se necessario)
    - abrir ticket com evidencia: horario, IP, eventos, acao executada
+
+### 6.1 Regras de auto reboot do watchdog
+- O auto reboot so pode acontecer quando a falha ICMP foi confirmada pelo numero de ciclos definido em `watchdog.confirmFailures`.
+- O modo da camera precisa estar em `watchdog.mode=auto_recovery`.
+- A camera nao pode estar em `maintenanceMode=true`.
+- O watchdog da camera precisa estar habilitado (`watchdog.enabled=true`).
+- A camera precisa declarar suporte a CGI (`capabilities.supports_cgi=true`).
+- A camera precisa ter `login`, `password` e `recovery.cgiRebootEndpoint` configurados.
+- O watchdog bloqueia auto reboot se algum protocolo operacional ainda estiver respondendo (`RTSP`, `ONVIF` ou `SNMP`, quando suportados pela camera).
+- O watchdog bloqueia auto reboot quando a camera ainda estiver no cooldown (`watchdog.cooldownMs`).
+- O watchdog bloqueia auto reboot quando ja atingiu `watchdog.maxAutoReboots`.
+- Quando a camera volta a responder, o watchdog zera `failureStreak`, `cooldownUntil` e o budget de tentativas automaticas para um novo incidente futuro.
 
 ## 7. Cadastro seguro de camera
 - Sempre executar teste de conexao no modal antes de salvar
@@ -121,6 +158,7 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
 - Trilha de auditoria disponivel em `GET /api/audit/events`
 - Auditoria persistida em `.aios/audit-events.json`
 - Estado runtime persistido em `.aios/runtime-state.json`
+- Configuracoes operacionais persistidas em `.aios/ops-settings.json`
 - Parametro `limit` disponivel em `GET /api/audit/events?limit=200`
 - Retencao controlada por `AUDIT_MAX_EVENTS` (padrao: 5000)
 - Retencao runtime controlada por:
@@ -136,6 +174,7 @@ Executar, monitorar e operar o dashboard + watchdog de cameras IP Intelbras com 
   - `POST /api/cameras/:id/maintenance`
   - `DELETE /api/cameras/:id`
   - `POST /api/alerts/telegram/test`
+  - `POST /api/settings/notifications/telegram`
   - `GET /api/ops/backup`
   - `POST /api/ops/restore`
 

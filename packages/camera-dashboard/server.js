@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DashboardRuntime } = require('../camera-watchdog/src/runtime/dashboardRuntime');
+const VIEW_ROUTES = new Set(['/','/dashboard','/cameras','/incidents','/watchdog','/events','/settings']);
 
 function getContentType(filePath) {
   if (filePath.endsWith('.html')) return 'text/html; charset=utf-8';
@@ -117,6 +118,28 @@ function startServer({ port = 4174, rootDir, runtimeOptions = {} }) {
       return;
     }
 
+    if (pathname === '/api/settings/notifications' && req.method === 'GET') {
+      sendJson(res, 200, runtime.getNotificationSettings());
+      return;
+    }
+
+    if (pathname === '/api/settings/notifications/telegram' && req.method === 'POST') {
+      if (!requireOpsAuth(req, res)) return;
+      readJsonBody(req)
+        .then((body) => {
+          const result = runtime.updateTelegramSettings(body, getActorContext(req));
+          if (!result.success) {
+            sendJson(res, 400, result);
+            return;
+          }
+          sendJson(res, 200, result);
+        })
+        .catch((error) => {
+          sendJson(res, 400, { error: error.message });
+        });
+      return;
+    }
+
     if (pathname === '/api/ops/backup' && req.method === 'GET') {
       if (!requireOpsAuth(req, res)) return;
       sendJson(res, 200, runtime.getRuntimeBackup());
@@ -143,12 +166,12 @@ function startServer({ port = 4174, rootDir, runtimeOptions = {} }) {
     if (pathname === '/api/alerts/telegram/test' && req.method === 'POST') {
       if (!requireOpsAuth(req, res)) return;
       readJsonBody(req)
-        .then((body) => {
-          const result = runtime.sendTelegramTest({
+        .then(async (body) => {
+          const result = await runtime.sendTelegramTest({
             ...body,
             ...getActorContext(req)
           });
-          sendJson(res, 200, result);
+          sendJson(res, result.success ? 200 : 400, result);
         })
         .catch((error) => {
           sendJson(res, 400, { error: error.message });
@@ -241,7 +264,7 @@ function startServer({ port = 4174, rootDir, runtimeOptions = {} }) {
       return;
     }
 
-    const requested = pathname === '/' ? '/index.html' : pathname;
+    const requested = VIEW_ROUTES.has(pathname) ? '/index.html' : pathname;
     const targetPath = path.join(rootDir, path.normalize(requested));
 
     if (!targetPath.startsWith(rootDir)) {

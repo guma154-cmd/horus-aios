@@ -1,5 +1,7 @@
 'use strict';
 
+const { buildWatchdogTelegramMessage } = require('./notifiers/telegramMessageFormatter');
+
 const CAMERA_STATES = {
   ONLINE: 'online',
   OFFLINE: 'offline',
@@ -23,6 +25,7 @@ function createDefaultStatus(nowIso) {
 function evaluateWatchdog({
   camera,
   icmpSample,
+  protocolSample,
   now,
   recoveryClient,
   notifier,
@@ -30,7 +33,6 @@ function evaluateWatchdog({
 }) {
   const nowIso = now.toISOString();
   const watchdog = camera.watchdog || {};
-  const supportsCgi = Boolean(camera.capabilities && camera.capabilities.supports_cgi);
   const mode = watchdog.mode || 'alert_only';
   const confirmFailures = watchdog.confirmFailures ?? 2;
   const cooldownMs = watchdog.cooldownMs ?? 300000;
@@ -55,6 +57,8 @@ function evaluateWatchdog({
     const wasOffline = current.state === CAMERA_STATES.OFFLINE || current.state === CAMERA_STATES.IN_RECOVERY;
     next.state = CAMERA_STATES.ONLINE;
     next.failureStreak = 0;
+    next.autoRebootAttempts = 0;
+    next.cooldownUntil = null;
     if (wasOffline) {
       const normalized = {
         id: `incident-normalized-${camera.id}-${now.getTime()}`,
@@ -65,7 +69,7 @@ function evaluateWatchdog({
         observedAt: nowIso
       };
       store.saveIncident(normalized);
-      const note = buildTelegramMessage(camera, normalized, null);
+      const note = buildWatchdogTelegramMessage(camera, normalized, null);
       notifier.send(note);
       store.saveNotification(note);
       store.saveStatus(camera.id, next);
@@ -101,12 +105,16 @@ function evaluateWatchdog({
   store.saveIncident(incident);
 
   let action = null;
-  const cooldownActive = next.cooldownUntil && new Date(next.cooldownUntil) > now;
-  const attemptsExceeded = next.autoRebootAttempts >= maxAutoReboots;
-  const canAutoRecover =
-    mode === 'auto_recovery' && supportsCgi && !cooldownActive && !attemptsExceeded;
+  const eligibility = buildRecoveryEligibility({
+    camera,
+    mode,
+    maxAutoReboots,
+    now,
+    nextStatus: next,
+    protocolSample
+  });
 
-  if (canAutoRecover) {
+  if (eligibility.canAutoRecover) {
     const recovery = recoveryClient.reboot(camera);
     next.lastRecoveryAttemptAt = nowIso;
     next.autoRebootAttempts += 1;
@@ -123,25 +131,19 @@ function evaluateWatchdog({
       attemptNumber: next.autoRebootAttempts
     };
   } else {
-    const reason = detectBlockedReason({
-      mode,
-      supportsCgi,
-      cooldownActive,
-      attemptsExceeded
-    });
     action = {
       id: `action-${camera.id}-${now.getTime()}`,
       cameraId: camera.id,
       type: 'auto_reboot_via_cgi',
       status: 'blocked',
-      reason,
+      reason: eligibility.reason,
       attemptedAt: nowIso,
       attemptNumber: next.autoRebootAttempts
     };
   }
 
   store.saveWatchdogAction(action);
-  const note = buildTelegramMessage(camera, incident, action);
+  const note = buildWatchdogTelegramMessage(camera, incident, action);
   notifier.send(note);
   store.saveNotification(note);
   store.saveStatus(camera.id, next);
@@ -149,38 +151,60 @@ function evaluateWatchdog({
   return { incident, action, status: next, sample: icmpSample };
 }
 
-function detectBlockedReason({ mode, supportsCgi, cooldownActive, attemptsExceeded }) {
-  if (mode !== 'auto_recovery') return 'watchdog_mode_alert_only';
-  if (!supportsCgi) return 'cgi_not_supported';
-  if (cooldownActive) return 'camera_in_cooldown';
-  if (attemptsExceeded) return 'max_auto_reboots_reached';
-  return 'unknown_block_reason';
-}
-
-function buildTelegramMessage(camera, incident, action) {
-  const title = incident.type === 'service_normalized'
-    ? 'SERVICO RESTABELECIDO'
-    : 'ALERTA DE INDISPONIBILIDADE';
-
-  const lines = [
-    title,
-    `Camera: ${camera.name} (${camera.ip})`,
-    `Horario: ${incident.observedAt}`,
-    `Severidade: ${incident.severity}`
-  ];
-
-  if (action) {
-    lines.push(`Acao watchdog: ${action.status}`);
-    lines.push(`Motivo: ${action.reason}`);
-    lines.push(`Tentativa: ${action.attemptNumber}`);
-  }
+function buildRecoveryEligibility({ camera, mode, maxAutoReboots, now, nextStatus, protocolSample }) {
+  const supportsCgi = Boolean(camera.capabilities && camera.capabilities.supports_cgi);
+  const cooldownActive = nextStatus.cooldownUntil && new Date(nextStatus.cooldownUntil) > now;
+  const attemptsExceeded = nextStatus.autoRebootAttempts >= maxAutoReboots;
+  const hasRecoveryEndpoint = Boolean(String(camera.recovery?.cgiRebootEndpoint || '').trim());
+  const hasCameraCredentials = Boolean(String(camera.login || '').trim() && String(camera.password || '').trim());
+  const protocolsStillResponding = hasResponsiveProtocol(camera, protocolSample);
+  const reason = detectBlockedReason({
+    mode,
+    supportsCgi,
+    cooldownActive,
+    attemptsExceeded,
+    hasRecoveryEndpoint,
+    hasCameraCredentials,
+    protocolsStillResponding
+  });
 
   return {
-    cameraId: camera.id,
-    title,
-    text: lines.join('\n'),
-    createdAt: incident.observedAt
+    canAutoRecover: !reason,
+    reason
   };
+}
+
+function hasResponsiveProtocol(camera, protocolSample) {
+  if (!protocolSample) return false;
+
+  const supportsRtsp = Boolean(camera.capabilities?.supports_rtsp_main);
+  const supportsOnvif = Boolean(camera.capabilities?.supports_onvif);
+  const supportsSnmp = Boolean(camera.capabilities?.supports_snmp);
+
+  return Boolean(
+    (supportsRtsp && protocolSample.rtsp) ||
+      (supportsOnvif && protocolSample.onvif) ||
+      (supportsSnmp && protocolSample.snmp)
+  );
+}
+
+function detectBlockedReason({
+  mode,
+  supportsCgi,
+  cooldownActive,
+  attemptsExceeded,
+  hasRecoveryEndpoint,
+  hasCameraCredentials,
+  protocolsStillResponding
+}) {
+  if (mode !== 'auto_recovery') return 'watchdog_mode_alert_only';
+  if (!supportsCgi) return 'cgi_not_supported';
+  if (!hasRecoveryEndpoint) return 'missing_recovery_endpoint';
+  if (!hasCameraCredentials) return 'missing_camera_credentials';
+  if (protocolsStillResponding) return 'camera_partially_available';
+  if (cooldownActive) return 'camera_in_cooldown';
+  if (attemptsExceeded) return 'max_auto_reboots_reached';
+  return null;
 }
 
 module.exports = {

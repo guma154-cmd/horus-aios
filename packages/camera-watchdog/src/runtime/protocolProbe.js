@@ -3,6 +3,7 @@
 const { IcmpProbe } = require('../probes/icmpProbe');
 const { RtspProbe } = require('../protocols/rtspProbe');
 const { OnvifProbe } = require('../protocols/onvifProbe');
+const { SnmpProbe } = require('../protocols/snmpProbe');
 
 class FallbackIcmpProbe {
   constructor() {
@@ -48,10 +49,11 @@ function checkOnvif(camera, icmpSample, tick) {
 }
 
 class ProtocolProbe {
-  constructor() {
+  constructor(options = {}) {
     this.realIcmpProbe = new IcmpProbe();
     this.realRtspProbe = new RtspProbe();
     this.realOnvifProbe = new OnvifProbe();
+    this.realSnmpProbe = options.snmpProbe || new SnmpProbe();
     this.fallbackIcmpProbe = new FallbackIcmpProbe();
     this.protocolSamples = new Map();
     this.tick = 0;
@@ -85,6 +87,11 @@ class ProtocolProbe {
 
     let realRtsp = false;
     let realOnvif = false;
+    let realSnmp = {
+      ok: false,
+      configured: false,
+      error: 'snmp_probe_not_executed'
+    };
     try {
       realRtsp = this.realRtspProbe.check(camera);
     } catch {
@@ -95,15 +102,28 @@ class ProtocolProbe {
     } catch {
       realOnvif = false;
     }
+    try {
+      realSnmp = this.realSnmpProbe.inspect(camera);
+    } catch {
+      realSnmp = {
+        ok: false,
+        configured: false,
+        error: 'snmp_probe_failed'
+      };
+    }
 
     const fallbackRtsp = includeFallback ? checkRtsp(camera, finalIcmpSample, this.tick) : false;
     const fallbackOnvif = includeFallback ? checkOnvif(camera, finalIcmpSample, this.tick) : false;
+    const fallbackSnmp = includeFallback && camera.capabilities.supports_snmp && finalIcmpSample.ok && !realSnmp.configured;
     const protocolSample = {
       observedAt: new Date().toISOString(),
       icmp: finalIcmpSample,
       rtsp: realRtsp || fallbackRtsp,
       onvif: realOnvif || fallbackOnvif,
-      snmp: Boolean(camera.capabilities.supports_snmp && finalIcmpSample.ok),
+      snmp: realSnmp.ok || fallbackSnmp,
+      snmpConfigured: Boolean(realSnmp.configured),
+      snmpError: realSnmp.error || null,
+      snmpPort: realSnmp.port || null,
       fallbackUsed: !hasValidRealSample
     };
 

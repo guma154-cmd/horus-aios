@@ -14,9 +14,11 @@ function runPhase1Cycle({
 
   for (const camera of cameras) {
     const icmpSample = probe.check(camera);
+    const protocolSample = typeof probe.getProtocolSample === 'function' ? probe.getProtocolSample(camera.id) : null;
     const result = evaluateWatchdog({
       camera,
       icmpSample,
+      protocolSample,
       now,
       recoveryClient,
       notifier,

@@ -14,8 +14,11 @@
     "watchdog:phase1": "node bin/watchdog-phase1.js",
     "test:watchdog": "node tests/watchdog-phase1.test.js",
     "test:dashboard-smoke": "node tests/dashboard-smoke.test.js",
+    "test:dashboard-navigation": "node tests/dashboard-navigation.test.js",
     "test:camera-profile-detection": "node tests/camera-profile-detection.test.js",
+    "test:camera-connectivity-runtime": "node tests/camera-connectivity-runtime.test.js",
     "test:onvif-probe": "node tests/onvif-probe.test.js",
+    "test:snmp-probe": "node tests/snmp-probe.test.js",
     "test:ops-security": "node tests/ops-security-api.test.js",
     "test:audit-store": "node tests/audit-log-repository.test.js",
     "test:observability": "node tests/observability-api.test.js",
@@ -32,5 +35,8 @@
     "lint": "npm --prefix .aios-core run lint",
     "typecheck": "npm --prefix .aios-core run typecheck",
     "test": "npm --prefix .aios-core run test"
+  },
+  "dependencies": {
+    "net-snmp": "^3.26.1"
   }
 }

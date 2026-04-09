@@ -14,43 +14,83 @@
   </head>
   <body>
     <div class="app-shell">
-      <aside class="side-nav">
-        <div class="brand">
-          <div class="brand-mark">4B</div>
-          <div>
-            <p class="brand-title">4BPM Ops</p>
-            <p class="brand-subtitle">Camera Telemetry</p>
+      <button class="nav-scrim hidden" id="nav-scrim" type="button" aria-hidden="true" tabindex="-1"></button>
+
+      <aside class="side-nav" id="primary-sidebar">
+        <div class="side-nav-header">
+          <div class="brand">
+            <div class="brand-mark">4B</div>
+            <div class="brand-copy">
+              <p class="brand-title">4BPM Ops</p>
+              <p class="brand-subtitle">Camera Telemetry</p>
+            </div>
           </div>
+          <button
+            class="btn btn-shell btn-icon side-nav-toggle"
+            type="button"
+            data-ui-action="toggle-side-nav"
+            aria-controls="primary-sidebar"
+            aria-expanded="true"
+            aria-label="Recolher menu lateral"
+          >
+            <span class="btn-icon-bars" aria-hidden="true"></span>
+          </button>
         </div>
-        <nav>
-          <a class="nav-item active">Dashboard</a>
-          <a class="nav-item">Cameras</a>
-          <a class="nav-item">Incidentes</a>
-          <a class="nav-item">Watchdog</a>
-          <a class="nav-item">Eventos</a>
-          <a class="nav-item">Configurações</a>
+        <nav class="side-nav-menu" aria-label="Navegação principal">
+          <a class="nav-item active" href="/dashboard" data-view="dashboard" data-abbr="DB" aria-current="page">
+            <span class="nav-item-abbr">DB</span>
+            <span class="nav-item-label">Dashboard</span>
+          </a>
+          <a class="nav-item" href="/cameras" data-view="cameras" data-abbr="CM">
+            <span class="nav-item-abbr">CM</span>
+            <span class="nav-item-label">Cameras</span>
+          </a>
+          <a class="nav-item" href="/incidents" data-view="incidents" data-abbr="IN">
+            <span class="nav-item-abbr">IN</span>
+            <span class="nav-item-label">Incidentes</span>
+          </a>
+          <a class="nav-item" href="/watchdog" data-view="watchdog" data-abbr="WD">
+            <span class="nav-item-abbr">WD</span>
+            <span class="nav-item-label">Watchdog</span>
+          </a>
+          <a class="nav-item" href="/events" data-view="events" data-abbr="EV">
+            <span class="nav-item-abbr">EV</span>
+            <span class="nav-item-label">Eventos</span>
+          </a>
+          <a class="nav-item" href="/settings" data-view="settings" data-abbr="CF">
+            <span class="nav-item-abbr">CF</span>
+            <span class="nav-item-label">Configurações</span>
+          </a>
         </nav>
       </aside>
 
       <main class="main-layout">
         <header class="top-header">
-          <div>
-            <h1>Centro de Operações de Câmeras</h1>
-            <p class="header-sub">Visão operacional em tempo real</p>
+          <div class="header-main">
+            <button
+              class="btn btn-shell btn-icon header-nav-toggle"
+              type="button"
+              data-ui-action="toggle-side-nav"
+              aria-controls="primary-sidebar"
+              aria-expanded="false"
+              aria-label="Abrir menu lateral"
+            >
+              <span class="btn-icon-bars" aria-hidden="true"></span>
+            </button>
+            <div>
+              <h1 id="view-title">Centro de Operações de Câmeras</h1>
+              <p class="header-sub" id="view-subtitle">Visão operacional em tempo real</p>
+            </div>
           </div>
           <div class="header-actions">
-            <span class="chip chip-runtime" id="runtime-health-chip">Runtime: carregando...</span>
-            <span class="chip chip-action">Ação em andamento: 1</span>
-            <button class="btn btn-ghost" id="set-ops-token">Token API</button>
-            <button class="btn btn-ghost" id="open-camera-modal">Cadastrar Câmera</button>
-            <button class="btn btn-primary" id="test-telegram-alert">Teste Telegram</button>
+            <button class="btn btn-shell" id="open-camera-modal" data-ui-action="open-camera-modal">Cadastrar Câmera</button>
           </div>
         </header>
 
-        <section class="kpi-grid" id="kpi-grid"></section>
+        <section class="kpi-grid" id="kpi-grid" data-nav-views="dashboard cameras incidents watchdog events"></section>
 
-        <section class="content-grid">
-          <section class="panel panel-cameras">
+        <section class="content-grid" data-nav-views="dashboard cameras incidents watchdog events">
+          <section class="panel panel-cameras" data-nav-views="dashboard cameras">
             <div class="panel-head">
               <h2>Câmeras</h2>
               <div class="panel-tools">
@@ -66,12 +106,12 @@
             <div class="camera-grid" id="camera-grid"></div>
           </section>
 
-          <section class="panel panel-right">
-            <article class="stack-card">
+          <section class="panel panel-right" data-nav-views="dashboard incidents watchdog events">
+            <article class="stack-card" data-nav-views="dashboard incidents">
               <h3>Incidentes Ativos</h3>
               <ul id="incident-list" class="incident-list"></ul>
             </article>
-            <article class="stack-card">
+            <article class="stack-card" data-nav-views="dashboard events">
               <h3>Eventos Recentes</h3>
               <table class="event-table">
                 <thead>
@@ -80,19 +120,19 @@
                 <tbody id="events-body"></tbody>
               </table>
             </article>
-            <article class="stack-card">
+            <article class="stack-card" data-nav-views="dashboard incidents watchdog events">
               <h3>Observabilidade</h3>
               <ul id="observability-list" class="incident-list"></ul>
             </article>
           </section>
         </section>
 
-        <section class="bottom-grid">
-          <article class="panel stack-card">
+        <section class="bottom-grid" data-nav-views="dashboard incidents watchdog events">
+          <article class="panel stack-card" data-nav-views="dashboard incidents">
             <h3>Timeline de Incidentes</h3>
             <ul id="timeline-list" class="timeline-list"></ul>
           </article>
-          <article class="panel stack-card">
+          <article class="panel stack-card" data-nav-views="dashboard watchdog">
             <h3>Histórico de Watchdog</h3>
             <table class="event-table">
               <thead>
@@ -101,7 +141,7 @@
               <tbody id="watchdog-body"></tbody>
             </table>
           </article>
-          <article class="panel stack-card">
+          <article class="panel stack-card" data-nav-views="dashboard events">
             <h3>Auditoria Operacional</h3>
             <table class="event-table">
               <thead>
@@ -109,6 +149,76 @@
               </thead>
               <tbody id="audit-body"></tbody>
             </table>
+          </article>
+        </section>
+
+        <section class="settings-grid" data-nav-views="settings">
+          <article class="panel stack-card settings-card">
+            <div class="panel-head panel-head-simple">
+              <div>
+                <h2>Configurações Operacionais</h2>
+                <p class="header-sub">Cadastro local do canal Telegram e ações operacionais do NOC.</p>
+              </div>
+            </div>
+            <div class="settings-panels">
+              <article class="settings-form-card">
+                <div class="settings-form-head">
+                  <div>
+                    <h3>Canal Telegram</h3>
+                    <p class="header-sub">Cadastre o bot token e o chat ID para receber alertas operacionais.</p>
+                  </div>
+                </div>
+                <form id="telegram-settings-form" class="settings-form">
+                  <label>
+                    Bot Token
+                    <input
+                      name="botToken"
+                      type="password"
+                      autocomplete="new-password"
+                      placeholder="Cole o token do bot Telegram"
+                    />
+                  </label>
+                  <label>
+                    Chat ID
+                    <input name="chatId" placeholder="Informe o chat ID de destino" />
+                  </label>
+                  <p class="settings-hint" id="telegram-token-hint">Nenhum token salvo no momento.</p>
+                  <div class="settings-actions settings-actions-form">
+                    <button type="submit" class="btn btn-primary" id="save-telegram-settings">Salvar Telegram</button>
+                    <button type="button" class="btn btn-shell" id="test-telegram-settings">Testar Telegram</button>
+                  </div>
+                  <div class="settings-feedback empty" id="telegram-settings-feedback">
+                    Preencha o token do bot e o chat ID para habilitar o canal de alertas.
+                  </div>
+                </form>
+              </article>
+
+              <article class="settings-form-card settings-form-card-compact">
+                <div class="settings-form-head">
+                  <div>
+                    <h3>Cadastro Operacional</h3>
+                    <p class="header-sub">Acesso rápido ao cadastro das câmeras monitoradas.</p>
+                  </div>
+                </div>
+                <div class="settings-actions">
+                  <button class="btn btn-shell" data-ui-action="open-camera-modal">Cadastrar Câmera</button>
+                </div>
+              </article>
+            </div>
+            <div class="settings-meta">
+              <article class="settings-stat">
+                <p class="settings-label">Runtime</p>
+                <p class="settings-value" data-runtime-health-target>carregando...</p>
+              </article>
+              <article class="settings-stat">
+                <p class="settings-label">Telegram</p>
+                <p class="settings-value" id="telegram-summary">carregando...</p>
+              </article>
+              <article class="settings-stat">
+                <p class="settings-label">Operação</p>
+                <p class="settings-value" id="ops-action-summary">Ações locais disponíveis para o NOC.</p>
+              </article>
+            </div>
           </article>
         </section>
       </main>

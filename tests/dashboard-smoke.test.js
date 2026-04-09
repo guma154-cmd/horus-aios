@@ -112,6 +112,22 @@ async function main() {
     assert.equal(homepage.body.includes('id="camera-profile-select"'), false);
     assert.equal(homepage.body.includes('supports_rtsp_main'), false);
     assert.match(homepage.body, /Testar conexão/);
+    assert.match(homepage.body, /href="\/cameras"/);
+    assert.match(homepage.body, /href="\/settings"/);
+    assert.match(homepage.body, /data-ui-action="toggle-side-nav"/);
+    assert.match(homepage.body, /id="nav-scrim"/);
+    assert.match(homepage.body, /Cadastrar Câmera/);
+    assert.match(homepage.body, /id="telegram-settings-form"/);
+    assert.match(homepage.body, /Salvar Telegram/);
+    assert.match(homepage.body, /Testar Telegram/);
+    assert.equal(homepage.body.includes('Token API'), false);
+
+    for (const route of ['/dashboard', '/cameras', '/incidents', '/watchdog', '/events', '/settings']) {
+      const page = await request(port, route);
+      assert.equal(page.statusCode, 200, `route should resolve: ${route}`);
+      assert.equal(page.headers['content-type']?.includes('text/html'), true, `route should serve html: ${route}`);
+      assert.match(page.body, /<script src="\.\/app\.js"><\/script>/, `route should serve app shell: ${route}`);
+    }
 
     const health = await requestJson(port, '/api/health');
     assert.equal(health.statusCode, 200);
@@ -137,6 +153,12 @@ async function main() {
     assert.equal(observability.json.watchdog.totalActions, 0);
     assert.equal(observability.json.streamDiagnostics.enabled, false);
     assert.equal(observability.json.streamDiagnostics.skipped, true);
+
+    const notificationSettings = await requestJson(port, '/api/settings/notifications');
+    assert.equal(notificationSettings.statusCode, 200);
+    assert.equal(notificationSettings.json.telegram.configured, false);
+    assert.equal(notificationSettings.json.telegram.botTokenConfigured, false);
+    assert.equal(notificationSettings.json.telegram.chatId, '');
   } finally {
     await new Promise((resolve) => server.close(resolve));
     process.chdir(oldCwd);
